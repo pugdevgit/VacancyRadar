@@ -12,7 +12,7 @@ Statuses: ⬜ not started · 🟨 in progress · ✅ done
 
 | ID | Requirement | How we prove it | Stage | Status | Evidence |
 |---|---|---|---|---|---|
-| R01 | C# and .NET | all services build and are covered by tests | 0–6 | 🟨 | [VacancyRadar.slnx](VacancyRadar.slnx) builds with 0 warnings; tests pending |
+| R01 | C# and .NET | all services build and are covered by tests | 0–6 | 🟨 | [VacancyRadar.slnx](VacancyRadar.slnx) builds with 0 warnings; xUnit runs in [Tests](tests/VacancyRadar.Tests/Logging/LoggingConfigurationTests.cs); domain logic and its tests pending |
 | R02 | REST API | endpoints with tests, OpenAPI via `FastEndpoints.Swagger` | 1 | ⬜ | |
 | R03 | EF Core or Dapper | EF Core for writes, Dapper for search | 1, 5 | ⬜ | |
 | R04 | PostgreSQL and SQL | migrations, queries, integration tests | 1 | ⬜ | |

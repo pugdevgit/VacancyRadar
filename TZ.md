@@ -155,7 +155,8 @@ FastEndpoints is used. Errors are returned as Problem Details.
 
 ### Logging
 - Built-in `ILogger` (Microsoft.Extensions.Logging), structured messages with parameters, no string concatenation.
-- In Docker, logs go to the console as JSON; during development, as plain text.
+- In Docker, logs go to the console as JSON; during development, as plain text. The format is chosen by configuration (`Logging:Console:FormatterName`): JSON in `appsettings.json` (Production, the default in Docker), plain text in `appsettings.Development.json`.
+- Analyzer CA2254 is a warning (and therefore a build error): a log message template must be a constant.
 - Logs never contain passwords, email addresses or full vacancy texts.
 
 ### Concurrency
@@ -171,7 +172,7 @@ FastEndpoints is used. Errors are returned as Problem Details.
 
 ## 10. Tests
 
-- Framework: xUnit (assertions via the built-in `Assert`).
+- Framework: xUnit v3 (assertions via the built-in `Assert`) on Microsoft.Testing.Platform, enabled in `global.json` (`test.runner`). The .NET 10 SDK no longer runs xUnit v3 through VSTest.
 - Unit: feed parsing and scoring rules.
 - Architecture: `NetArchTest.Rules` checks that `Core` does not reference Infrastructure, Api, EF Core or Npgsql.
 - Concurrent writes: several threads save the same vacancy at the same time; one row remains in the database.

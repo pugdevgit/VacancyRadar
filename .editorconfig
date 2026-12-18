@@ -73,3 +73,7 @@ dotnet_naming_symbols.async_methods.applicable_kinds = method
 dotnet_naming_symbols.async_methods.required_modifiers = async
 dotnet_naming_style.async_suffix.required_suffix = Async
 dotnet_naming_style.async_suffix.capitalization = pascal_case
+
+# --- Logging (TZ §9: structured messages with parameters, no string concatenation) ---
+# CA2254: the message template must be a constant, so $"..." or "a" + b in a log call fails the build.
+dotnet_diagnostic.CA2254.severity = warning
