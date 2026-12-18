@@ -1,0 +1,10 @@
+<Project>
+  <!-- Central Package Management: every package version is pinned here (TZ §3).
+       Project files reference packages by name only, without a Version attribute. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
+  </ItemGroup>
+</Project>

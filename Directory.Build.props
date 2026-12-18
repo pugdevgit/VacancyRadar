@@ -1,0 +1,16 @@
+<Project>
+  <!-- Shared settings for every project in the repository. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <!-- Compiler warnings (including nullable ones) fail the build.
+         Code style rules from .editorconfig stay suggestions. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest</AnalysisLevel>
+
+    <!-- Nothing in this repository is published as a NuGet package. -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+</Project>

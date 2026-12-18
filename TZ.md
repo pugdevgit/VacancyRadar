@@ -1,0 +1,185 @@
+# VacancyRadar — Technical Specification
+
+Working title; it can be changed.
+
+Related files: [PLAN.md](PLAN.md) — stages and progress, [REQUIREMENTS.md](REQUIREMENTS.md) — Middle .NET Developer requirements and their status.
+
+## 1. Goal
+
+A pet project that demonstrates typical Middle .NET Developer skills (see [REQUIREMENTS.md](REQUIREMENTS.md)) and is also a useful tool:
+it collects vacancies on its own, selects suitable ones and sends them by email.
+
+## 2. What the system does
+
+1. Every 30–60 minutes it reads vacancy RSS feeds (the interval is configurable).
+2. It stores new vacancies in PostgreSQL without duplicates.
+3. It scores each vacancy against the user's filters.
+4. It sends one email with the list of new matching vacancies. If there are none, no email is sent.
+5. A REST API lets the user search vacancies, change filters and track applications.
+
+## 3. Environment
+
+- Windows, JetBrains Rider, Docker Desktop (WSL2).
+- .NET 10 (LTS), C#.
+- PostgreSQL, later RabbitMQ and Keycloak — in Docker.
+- During development, Collector and Api run from Rider; infrastructure runs in Docker.
+- For demos and permanent operation, everything starts with `docker compose up -d`.
+- Package and image versions are pinned (`Directory.Packages.props`, image tags).
+
+## 4. Architecture
+
+### Stages 1–2
+```
+RSS ──► Collector ──► PostgreSQL ◄── Api ◄── user
+            └──► email
+```
+
+### From stage 3
+```
+RSS ──► Collector ──► PostgreSQL
+            │ vacancy.collected (RabbitMQ)
+            ▼
+        Matcher ──► scores in DB
+            │ vacancy.matched (RabbitMQ)
+            ▼
+        Notifier ──► email (Telegram later)
+```
+
+| Service | Responsibility |
+|---|---|
+| Collector | reads feeds, parses them, drops duplicates, saves |
+| Matcher | scores a vacancy against filters |
+| Notifier | builds and sends the email |
+| Api | search, filters, applications |
+
+### Repository structure
+```
+src/
+  VacancyRadar.Core/            domain models and scoring rules, no DB or HTTP
+  VacancyRadar.Infrastructure/  PostgreSQL, RSS, email, queue
+  VacancyRadar.Api/Features/    one folder per feature (feature slices)
+  VacancyRadar.Collector/
+  VacancyRadar.Matcher/         stage 3
+  VacancyRadar.Notifier/        stage 3
+tests/
+db/migrations/                  Flyway SQL migrations
+deploy/k8s/                     stage 6
+.github/workflows/
+docker-compose.yml
+.env.example
+```
+
+Dependencies point inward: `Core` does not reference other projects.
+KISS principle: a layer, interface or service is added only when it is needed.
+Every intentional simplification is recorded in the "Intentional simplifications" section of the README: what was not done and why.
+
+## 5. Data sources
+
+A common interface, one class per source inside Collector:
+
+```csharp
+public interface IVacancySource
+{
+    string Name { get; }
+    Task<IReadOnlyList<Vacancy>> FetchAsync(CancellationToken ct);
+}
+```
+
+### Djinni (first)
+- URL: `https://djinni.co/jobs/rss/?primary_keyword=.NET`
+- Fields: `title`, `link`, `description` (HTML), `pubDate`, `guid`, `category`.
+- No separate fields for company, salary or city.
+- Duplicate key: the vacancy number from `link`.
+
+### DOU (second)
+- URL: `https://jobs.dou.ua/vacancies/feeds/?category=.NET`
+- Fields: `title`, `link`, `description` (HTML), `pubDate`, `guid`.
+- `title` contains the position, company, and sometimes salary, city or "віддалено" (remote).
+- `guid` contains a timestamp, so the duplicate key is the vacancy number from `link`.
+
+### Rules for accessing sites
+- No more than once every 30 minutes, with a clear `User-Agent`.
+- In early stages, RSS only; vacancy pages are not opened.
+- Check the site's rules before reading pages.
+- Feed URLs are set in configuration.
+
+## 6. Data
+
+| Table | Main fields | Stage |
+|---|---|---|
+| `vacancies` | id, source, external_id, url, title, company?, location?, salary?, description, published_at, collected_at; unique(source, external_id) | 1 |
+| `tenants` | id, email | 2 |
+| `filters` | tenant_id, weighted keywords, stop words, work format, city, English level, experience, threshold | 2 |
+| `matches` | tenant_id, vacancy_id, score, reasons, notified_at | 2 |
+| `applications` | tenant_id, vacancy_id, status, note, date | 2 |
+
+Vacancies are shared by everyone; filters, scores and applications belong to a user (`tenant_id`).
+The schema changes only through Flyway migrations. EF Core does not create or alter tables.
+EF Core is used for regular operations, Dapper for search and reports.
+
+## 7. Vacancy scoring
+
+- Keywords add points, stop words subtract them.
+- Work format, city, English level and experience are extracted from the text (for DOU, also from the title).
+- If a value cannot be determined, the vacancy is not discarded but flagged.
+- Reasons are stored for every score, so it is clear why a vacancy passed or failed.
+
+## 8. API
+
+| Method | Purpose | Stage |
+|---|---|---|
+| `GET /vacancies` | search with filters and keyset pagination | 1; pagination and full-text search — 5 |
+| `GET /vacancies/{id}` | a single vacancy | 1 |
+| `GET /health` | health check | 1 |
+| `GET /filters`, `PUT /filters` | user filters | 2 |
+| `POST /applications`, `GET /applications` | applications | 2 |
+
+FastEndpoints is used. Errors are returned as Problem Details.
+`FastEndpoints.Swagger` provides the OpenAPI description and Swagger UI; Swagger UI is enabled only in Development.
+
+## 9. Non-functional requirements
+
+### Security
+- Secrets only in `dotnet user-secrets` and `.env`; the repository contains `.env.example`.
+- HTML from feeds is sanitized or converted to plain text.
+- SQL is parameterized only.
+- XML is parsed with DTD processing prohibited.
+- Rate limiting in Api.
+- Until stage 4, Api is available only on `localhost`.
+- From stage 4: login via OIDC (Keycloak); a user sees only their own data.
+
+### Reliability
+- A failure of one source does not stop the others.
+- Reprocessing does not create duplicates or repeated emails.
+- From stage 3: retries, a dead-letter queue, idempotent consumers.
+
+### Logging
+- Built-in `ILogger` (Microsoft.Extensions.Logging), structured messages with parameters, no string concatenation.
+- In Docker, logs go to the console as JSON; during development, as plain text.
+- Logs never contain passwords, email addresses or full vacancy texts.
+
+### Concurrency
+- Processing via `Channels` with a bounded number of workers.
+- `CancellationToken` is supported everywhere.
+- A unique index and `ON CONFLICT` protect against duplicates during concurrent writes.
+
+### Performance (stage 5)
+- One million synthetic vacancies (`generate_series`), bulk loading via `COPY`.
+- k6 load tests.
+- Optimization based on measurements: `EXPLAIN (ANALYZE, BUFFERS)`, GIN index, keyset pagination.
+- Before/after results in `docs/performance.md`.
+
+## 10. Tests
+
+- Framework: xUnit (assertions via the built-in `Assert`).
+- Unit: feed parsing and scoring rules.
+- Architecture: `NetArchTest.Rules` checks that `Core` does not reference Infrastructure, Api, EF Core or Npgsql.
+- Concurrent writes: several threads save the same vacancy at the same time; one row remains in the database.
+- Integration: PostgreSQL in Testcontainers with the same migrations.
+- Test feeds in the repository are fictional. Copies of real feeds are kept only locally, in a folder listed in `.gitignore`.
+
+## 11. Out of scope
+
+Kafka, Redis, gRPC: not in the job posting.
+Automatic collection from LinkedIn.
+Web UI.

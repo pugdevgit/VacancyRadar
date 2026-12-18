@@ -1,0 +1,34 @@
+# Instructions for Claude Code
+
+Before starting work, read [TZ.md](TZ.md), [PLAN.md](PLAN.md) and [REQUIREMENTS.md](REQUIREMENTS.md).
+
+## How we work
+- Chat with the user in Russian.
+- Everything in code and documentation files is in English, including comments. Another language only where TZ.md requires it (for example, Ukrainian words like "віддалено" when parsing DOU titles).
+- Follow PLAN.md one item at a time. Before each stage, briefly explain what will be done and why, and wait for approval.
+- Explain decisions so that they can be retold in a job interview.
+- Do not add technologies that are not in TZ.md without discussing them first.
+- If a decision changes, update TZ.md first.
+- A plan item should fit into roughly 500 lines of code, excluding tests. If it is bigger, first split it into parts in PLAN.md. Each part is best done in a new chat.
+- Small fixes (typos, clarifications in documents that do not change decisions) are made right away, without separate approval. If code is touched, building and running tests are still mandatory.
+
+## After each item
+1. Build the project and run the tests.
+2. Only if everything passes, mark `[x]` in PLAN.md.
+3. Update the status, evidence and counter in REQUIREMENTS.md.
+4. Add an entry to the PLAN.md log.
+
+## After each stage
+Add a retrospective to the PLAN.md log: what went wrong and what we change in the process or in TZ.md.
+
+## Constraints
+- The repository will be public: no passwords, personal data or copies of real job postings.
+- Commit and push only when asked.
+
+## Commands
+Extend this section as build, test and run commands appear.
+
+- Build: `dotnet build VacancyRadar.slnx`
+- Test: `dotnet test VacancyRadar.slnx`
+- Run Api: `dotnet run --project src/VacancyRadar.Api` (http://localhost:5256)
+- Run Collector: `dotnet run --project src/VacancyRadar.Collector`

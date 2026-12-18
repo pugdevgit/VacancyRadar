@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Domain models and scoring rules. Must not reference any other project or infrastructure package. -->
+
+</Project>

@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/VacancyRadar.Api/VacancyRadar.Api.csproj" />
+    <Project Path="src/VacancyRadar.Collector/VacancyRadar.Collector.csproj" />
+    <Project Path="src/VacancyRadar.Core/VacancyRadar.Core.csproj" />
+    <Project Path="src/VacancyRadar.Infrastructure/VacancyRadar.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/VacancyRadar.Tests/VacancyRadar.Tests.csproj" />
+  </Folder>
+</Solution>

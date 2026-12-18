@@ -1,0 +1,49 @@
+# Middle .NET Developer Requirements and Coverage
+
+Typical requirements for a Middle .NET Developer role and how this project proves each one.
+
+Source: a real Middle .NET Developer job posting, December 2026. The list is a paraphrase, not the original text.
+
+Statuses: ⬜ not started · 🟨 in progress · ✅ done
+
+**Done: 0 of 22** (required 0 of 17, nice to have 0 of 5)
+
+## Responsibilities and requirements
+
+| ID | Requirement | How we prove it | Stage | Status | Evidence |
+|---|---|---|---|---|---|
+| R01 | C# and .NET | all services build and are covered by tests | 0–6 | 🟨 | [VacancyRadar.slnx](VacancyRadar.slnx) builds with 0 warnings; tests pending |
+| R02 | REST API | endpoints with tests, OpenAPI via `FastEndpoints.Swagger` | 1 | ⬜ | |
+| R03 | EF Core or Dapper | EF Core for writes, Dapper for search | 1, 5 | ⬜ | |
+| R04 | PostgreSQL and SQL | migrations, queries, integration tests | 1 | ⬜ | |
+| R05 | RabbitMQ | queues, outbox, retries, dead-letter | 3 | ⬜ | |
+| R06 | Microservices | Collector, Matcher, Notifier, Api run separately | 3 | ⬜ | |
+| R07 | Multithreading | `Channels`, `CancellationToken`, concurrent write test on a single vacancy | 3 | ⬜ | |
+| R08 | High-load backend | one million records and k6 tests | 5 | ⬜ | |
+| R09 | Performance and code optimization | before/after report | 5 | ⬜ | |
+| R10 | Security | secrets, HTML sanitization, OIDC, data isolation, rate limiting | 0–4 | ⬜ | |
+| R11 | Docker | Dockerfile and one-command startup | 0, 2 | ⬜ | |
+| R12 | Kubernetes | manifests that work in k3d and k3s | 6 | ⬜ | |
+| R13 | Cloud environment | a deployed instance on a server | 6 | ⬜ | |
+| R14 | KISS | "Intentional simplifications" section in the README | 2–6 | ⬜ | |
+| R15 | Clean Architecture | `Core` without external dependencies, architecture test (NetArchTest) | 0–2 | 🟨 | [VacancyRadar.Core.csproj](src/VacancyRadar.Core/VacancyRadar.Core.csproj) has no references; architecture test pending |
+| R16 | Feature slicing | `Api/Features`, each feature entirely in its own folder | 1–2 | ⬜ | |
+| R17 | Multi / single tenant | two modes and an isolation test | 2, 4 | ⬜ | |
+
+## Nice to have
+
+| ID | Requirement | How we prove it | Stage | Status | Evidence |
+|---|---|---|---|---|---|
+| N01 | FastEndpoints | the Api is built on it | 1 | ⬜ | |
+| N02 | OIDC login | login via Keycloak | 4 | ⬜ | |
+| N03 | Liquibase / Flyway | Flyway migrations | 1 | ⬜ | |
+| N04 | CI/CD | build, tests, images, server update | 0, 6 | ⬜ | |
+| N05 | Portfolio of completed work | public repository with a README | 2, 6 | ⬜ | |
+
+## Not verified by the project
+
+C#/.NET experience of 3+ years (the posting header says "2.5+"), residence in Ukraine, English A1, Ukrainian language.
+
+## How to mark
+
+✅ is set only if the requirement actually works and the "Evidence" column contains a path to a file, a test or a CI run. After changing a status, update the counter at the top.

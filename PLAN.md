@@ -1,0 +1,88 @@
+# VacancyRadar — Plan and Progress
+
+Marks: `[ ]` not done, `[x]` done and verified.
+Square brackets at the end of a line hold requirement IDs from [REQUIREMENTS.md](REQUIREMENTS.md).
+
+**Current stage:** 0
+
+## Stage 0. Repository and environment
+- [x] Check .NET 10 SDK, Rider, Docker Desktop, Git
+- [x] Create the repository, `.gitignore`, `.gitattributes`, `.editorconfig`
+- [x] Create the solution and the Core, Infrastructure, Api, Collector, Tests projects [R01, R15]
+- [ ] Add xUnit, set up logging via `ILogger` (JSON in Docker) [R01]
+- [ ] Architecture test (NetArchTest): `Core` depends on nothing [R15]
+- [ ] `docker-compose.yml` with PostgreSQL, `.env.example` [R11, R10]
+- [ ] GitHub Actions: build and tests [N04]
+- [ ] Enable Dependabot and secret scanning on GitHub [R10]
+
+**Done when:** the empty solution builds locally and in GitHub Actions.
+
+## Stage 1. Djinni → PostgreSQL → Api
+- [ ] Flyway migration: `vacancies` table [R04, N03]
+- [ ] `IVacancySource` and `DjinniSource`, HTML sanitization [R10]
+- [ ] Parsing tests on a fictional feed
+- [ ] Timer-based Collector, saving without duplicates [R03]
+- [ ] Api on FastEndpoints: `GET /vacancies`, `GET /vacancies/{id}`, `GET /health` [R02, N01, R16]
+- [ ] OpenAPI description and Swagger UI (`FastEndpoints.Swagger`) [R02]
+- [ ] Integration tests with Testcontainers [R04]
+
+**Done when:** after startup, real Djinni vacancies are visible through the Api, and a repeated run creates no duplicates.
+
+## Stage 2. Filters, emails, DOU
+- [ ] Migration: `tenants`, `filters`, `matches`, `applications` [R17]
+- [ ] Scoring rules in Core with tests [R15]
+- [ ] Filter and application endpoints (slices) [R16]
+- [ ] Sending email via SMTP (MailKit), without repeats
+- [ ] `DouSource`
+- [ ] Dockerfile for Api and Collector, everything starts with one command [R11]
+- [ ] README: purpose, diagram, how to run [N05]
+- [ ] README section "Intentional simplifications"; extend it at every stage [R14]
+
+**Done when:** the inbox receives an email with only new matching vacancies.
+
+## Stage 3. RabbitMQ and microservices
+- [ ] RabbitMQ in Docker Compose [R05]
+- [ ] Extract Matcher and Notifier [R06]
+- [ ] Outbox in Collector, idempotent consumers [R05]
+- [ ] Retries and a dead-letter queue [R05]
+- [ ] Parallel processing via `Channels` [R07]
+- [ ] Concurrent write test: several threads save one vacancy, one row in the database [R07]
+- [ ] Tests: service shutdown and redelivery [R05]
+
+**Done when:** with Matcher turned off, no vacancies are lost, and redelivery does not produce a second email.
+
+## Stage 4. Login and users
+- [ ] Keycloak in Docker Compose, realm settings in the repository [N02]
+- [ ] OIDC in Api [N02, R10]
+- [ ] Single-tenant and multi-tenant modes [R17]
+- [ ] Test "user A cannot see user B's data" [R17, R10]
+- [ ] Rate limiting [R10]
+
+**Done when:** two users receive different emails and see only their own data.
+
+## Stage 5. Load and optimization
+- [ ] Generate one million vacancies, load via `COPY` [R08]
+- [ ] k6 scenarios and the "before" measurement [R08]
+- [ ] Full-text search (GIN), keyset pagination, Dapper for search [R03, R09]
+- [ ] The "after" measurement and the `docs/performance.md` report [R09]
+
+**Done when:** the report has before and after numbers and an explanation of every change.
+
+## Stage 6. Kubernetes and cloud
+- [ ] Manifests in `deploy/k8s`, verified locally in k3d [R12]
+- [ ] Choose a server, check cost and terms [R13]
+- [ ] Deploy k3s on the server [R12, R13]
+- [ ] GitHub Actions: images to GHCR and server update [N04, R13]
+- [ ] Final README and build badge [N05]
+
+**Done when:** a change in `main` reaches the server without manual steps.
+
+## Log
+Entry format: date — what was done — what's next.
+At the end of a stage, add a "Stage N retrospective" entry: what went wrong, what we change.
+
+- 2026-12-18 — Environment check: Git 2.55.0 is installed; .NET SDK, Docker Desktop and WSL are missing; hardware virtualization is reported as off; Rider is being installed — next: enable virtualization, install WSL2, .NET 10 SDK and Docker Desktop, then re-run the check.
+- 2026-12-18 — Enabled VT-x in firmware, installed WSL 3.0.5 (no distribution), .NET SDK 10.0.405, Docker Desktop 4.103.0 (Engine 29.10.2, Compose 5.8.1); `docker run --rm hello-world` passes. Rider is not installed yet, so the item stays open — next: confirm Rider, then mark the item.
+- 2026-12-18 — Rider 2026.2.3.1 (build 262.10968.170) installed; .NET SDK 10.0.405, Git 2.55.0, Docker Engine 29.10.2, Compose 5.8.1 re-checked. Nothing to build yet. Item "Check .NET 10 SDK, Rider, Docker Desktop, Git" done — next: create the repository, `.gitignore`, `.gitattributes`, `.editorconfig`.
+- 2026-12-18 — Local Git repository on `main` (no remote, no commits yet). `.gitignore` covers .NET output, Rider state, `.env` (except `.env.example`) and `.local/` for real feed copies. `.gitattributes` stores LF in the repository regardless of the global `core.autocrlf=true`, CRLF only for `*.cmd`/`*.bat`, binaries marked `binary`. `.editorconfig` sets UTF-8/LF, indents and C# style rules as suggestions. Verified with `git status`, `git check-ignore` and `git check-attr`; no code, so nothing to build — next: create the solution and projects.
+- 2026-12-18 — Solution `VacancyRadar.slnx` with Core, Infrastructure, Api (empty `web` template), Collector (`worker` template) and Tests (class library; xUnit stays in the next item, as decided with the user). References point inward: Core references nothing. `global.json` pins SDK 10.0.405 (latestPatch); `Directory.Build.props` holds net10.0, Nullable, ImplicitUsings, TreatWarningsAsErrors; `Directory.Packages.props` enables Central Package Management. `dotnet build` passes with 0 warnings, Api answers on localhost:5256, Collector starts; `dotnet test` finds no tests yet. `git status` shows no `bin/` or `obj/` — next: add xUnit and set up logging.

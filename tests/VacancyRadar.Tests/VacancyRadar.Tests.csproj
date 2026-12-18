@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Test framework (xUnit) is added in the next plan item. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\VacancyRadar.Core\VacancyRadar.Core.csproj" />
+    <ProjectReference Include="..\..\src\VacancyRadar.Infrastructure\VacancyRadar.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\VacancyRadar.Api\VacancyRadar.Api.csproj" />
+    <ProjectReference Include="..\..\src\VacancyRadar.Collector\VacancyRadar.Collector.csproj" />
+  </ItemGroup>
+
+</Project>

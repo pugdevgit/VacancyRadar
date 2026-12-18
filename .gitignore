@@ -1,0 +1,55 @@
+# --- Secrets and local data (TZ §9, §10) ---
+# Real secrets live in .env and dotnet user-secrets; only .env.example is committed.
+.env
+.env.*
+!.env.example
+# Local copies of real RSS feeds and other private samples. Never commit them.
+.local/
+
+# --- .NET build output ---
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Aa]rtifacts/
+publish/
+*.nupkg
+*.snupkg
+
+# --- Tests and coverage ---
+[Tt]est[Rr]esults/
+coverage/
+*.coverage
+*.coveragexml
+coverage*.json
+coverage*.xml
+*.trx
+
+# --- Rider / IntelliJ ---
+# Personal IDE state. Shared settings, if needed, go to *.DotSettings (not ignored).
+.idea/
+*.sln.iml
+*.DotSettings.user
+
+# --- Visual Studio / VS Code (for contributors using other IDEs) ---
+.vs/
+*.user
+*.suo
+*.userprefs
+.vscode/*
+!.vscode/extensions.json
+
+# --- OS files ---
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
+
+# --- Misc ---
+*.log
+*.tmp
+*.swp
