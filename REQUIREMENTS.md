@@ -6,7 +6,7 @@ Source: a real Middle .NET Developer job posting, December 2026. The list is a p
 
 Statuses: ⬜ not started · 🟨 in progress · ✅ done
 
-**Done: 0 of 22** (required 0 of 17, nice to have 0 of 5)
+**Done: 1 of 22** (required 1 of 17, nice to have 0 of 5)
 
 ## Responsibilities and requirements
 
@@ -26,7 +26,7 @@ Statuses: ⬜ not started · 🟨 in progress · ✅ done
 | R12 | Kubernetes | manifests that work in k3d and k3s | 6 | ⬜ | |
 | R13 | Cloud environment | a deployed instance on a server | 6 | ⬜ | |
 | R14 | KISS | "Intentional simplifications" section in the README | 2–6 | ⬜ | |
-| R15 | Clean Architecture | `Core` without external dependencies, architecture test (NetArchTest) | 0–2 | 🟨 | [VacancyRadar.Core.csproj](src/VacancyRadar.Core/VacancyRadar.Core.csproj) has no references; architecture test pending |
+| R15 | Clean Architecture | `Core` without external dependencies, architecture test (NetArchTest) | 0–2 | ✅ | [VacancyRadar.Core.csproj](src/VacancyRadar.Core/VacancyRadar.Core.csproj) has no references; [DependencyTests.cs](tests/VacancyRadar.Tests/Architecture/DependencyTests.cs) |
 | R16 | Feature slicing | `Api/Features`, each feature entirely in its own folder | 1–2 | ⬜ | |
 | R17 | Multi / single tenant | two modes and an isolation test | 2, 4 | ⬜ | |
 
