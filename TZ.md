@@ -97,6 +97,9 @@ public interface IVacancySource
 - `title` contains the position, company, and sometimes salary, city or "віддалено" (remote).
 - `guid` contains a timestamp, so the duplicate key is the vacancy number from `link`.
 
+### Languages
+Vacancy texts are in Ukrainian, Russian or English. This matters for scoring rules (stage 2), database collation and full-text search (stage 5).
+
 ### Rules for accessing sites
 - No more than once every 30 minutes, with a clear `User-Agent`.
 - In early stages, RSS only; vacancy pages are not opened.
