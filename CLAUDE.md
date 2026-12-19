@@ -24,6 +24,8 @@ Add a retrospective to the PLAN.md log: what went wrong and what we change in th
 ## Constraints
 - The repository will be public: no passwords, personal data or copies of real job postings.
 - Commit and push only when asked.
+- Commit messages: one short line in English with a Conventional Commits prefix (`feat:`, `fix:`, `docs:`, `test:`, `build:`, `ci:`, `refactor:`, `chore:`), no Co-Authored-By line. Show the message and the staged files to the user and wait for approval before committing.
+- Git author email is the GitHub noreply address; never commit a personal email.
 
 ## Commands
 Extend this section as build, test and run commands appear.
