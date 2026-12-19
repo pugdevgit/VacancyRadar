@@ -17,6 +17,7 @@ Before starting work, read [TZ.md](TZ.md), [PLAN.md](PLAN.md) and [REQUIREMENTS.
 2. Only if everything passes, mark `[x]` in PLAN.md.
 3. Update the status, evidence and counter in REQUIREMENTS.md.
 4. Add an entry to the PLAN.md log.
+5. If a technical decision was made, add an entry to [docs/decisions.md](docs/decisions.md): decision, alternatives, why.
 
 ## After each stage
 Add a retrospective to the PLAN.md log: what went wrong and what we change in the process or in TZ.md.

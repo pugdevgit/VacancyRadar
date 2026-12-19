@@ -1,0 +1,92 @@
+# Design decisions
+
+A short record of the main technical decisions: what was chosen, what else was considered and why.
+The specification ([TZ.md](../TZ.md)) says *what* the system does; this file says *why* it is built this way.
+New decisions are added at the end; a changed decision gets a new entry that points to the old one.
+
+| # | Decision | Date |
+|---|---|---|
+| D01 | [.NET 10 LTS with central build settings](#d01-net-10-lts-with-central-build-settings) | 2026-12-18 |
+| D02 | [Ports and adapters, enforced by architecture tests](#d02-ports-and-adapters-enforced-by-architecture-tests) | 2026-12-18 |
+| D03 | [xUnit v3 on Microsoft.Testing.Platform](#d03-xunit-v3-on-microsofttestingplatform) | 2026-12-18 |
+| D04 | [PostgreSQL 18 on the Debian image](#d04-postgresql-18-on-the-debian-image) | 2026-12-19 |
+| D05 | [CI and dependency updates](#d05-ci-and-dependency-updates) | 2026-12-19 |
+| D06 | [Flyway owns the schema](#d06-flyway-owns-the-schema) | 2026-12-19 |
+| D07 | [Surrogate identity key and a business key per source](#d07-surrogate-identity-key-and-a-business-key-per-source) | 2026-12-19 |
+| D08 | [Untrusted XML: DTD prohibited](#d08-untrusted-xml-dtd-prohibited) | 2026-12-19 |
+| D09 | [Feed HTML becomes plain text with AngleSharp](#d09-feed-html-becomes-plain-text-with-anglesharp) | 2026-12-19 |
+| D10 | [Feed parser separated from HTTP](#d10-feed-parser-separated-from-http) | 2026-12-19 |
+| D11 | [Fictional test feeds](#d11-fictional-test-feeds) | 2026-12-19 |
+| D12 | [Batch insert with ON CONFLICT through EF Core](#d12-batch-insert-with-on-conflict-through-ef-core) | 2026-12-19 |
+| D13 | [Collector loop: BackgroundService and PeriodicTimer](#d13-collector-loop-backgroundservice-and-periodictimer) | 2026-12-19 |
+| D14 | [Microservices only from stage 3](#d14-microservices-only-from-stage-3) | 2026-12-19 |
+
+## D01. .NET 10 LTS with central build settings
+- **Decision.** .NET 10 (LTS), SDK pinned in `global.json` with `rollForward: latestPatch`. Nullable reference types, latest analyzers and `TreatWarningsAsErrors` for every project in [Directory.Build.props](../Directory.Build.props). Package versions in one place with Central Package Management ([Directory.Packages.props](../Directory.Packages.props)).
+- **Alternatives.** .NET 11 (STS: shorter support); per-project settings and versions (drift between projects).
+- **Why.** The project should build the same way for years. Warnings as errors keep the build at zero warnings; for example, CA2254 stops interpolated strings in log calls.
+
+## D02. Ports and adapters, enforced by architecture tests
+- **Decision.** Core holds the model and the ports (`IVacancySource`, `IVacancyRepository`) and references nothing. Infrastructure implements them (HTTP, RSS, PostgreSQL). Api and Collector compose them.
+- **Alternatives.** One project per service with everything inside; sources inside Collector (the first version of the TZ).
+- **Why.** Business logic is tested without a network or a database, and a second source or storage is a new adapter. [DependencyTests.cs](../tests/VacancyRadar.Tests/Architecture/DependencyTests.cs) fails the build if Core references Infrastructure, EF Core, Npgsql, Dapper, ASP.NET Core, `System.Net.Http` or AngleSharp.
+
+## D03. xUnit v3 on Microsoft.Testing.Platform
+- **Decision.** xUnit v3 with Microsoft.Testing.Platform, selected in `global.json`; the test project is an executable.
+- **Alternatives.** VSTest with `Microsoft.NET.Test.Sdk` and `xunit.runner.visualstudio`.
+- **Why.** xUnit v3 4.x did not run under VSTest on the .NET 10 SDK. Microsoft.Testing.Platform is the newer runner and works with `dotnet test`, Rider and CI.
+
+## D04. PostgreSQL 18 on the Debian image
+- **Decision.** `postgres:18.7` (Debian, glibc) in Docker Compose, bound to `127.0.0.1`, data in a named volume mounted at `/var/lib/postgresql` (the PostgreSQL 18 layout).
+- **Alternatives.** The Alpine image (smaller).
+- **Why.** Vacancies are in Ukrainian, Russian and English. Alpine uses musl, whose locale support for collation is limited, so Cyrillic text may sort incorrectly; the Debian image sorts it with glibc locales.
+
+## D05. CI and dependency updates
+- **Decision.** GitHub Actions on push to main and on pull requests: restore, Release build, tests. Actions pinned by commit SHA, `permissions: contents: read`, `persist-credentials: false`. Dependabot weekly for NuGet, Actions, Docker images and the SDK; major updates ignored for the SDK, runtime-bound Microsoft packages, `Npgsql*` and PostgreSQL.
+- **Alternatives.** Actions pinned by tag; no automatic updates.
+- **Why.** A tag can be moved to other code, a SHA cannot. Updates arrive as pull requests that CI checks, while the project stays on the LTS line. The pipeline was proven to fail: a pull request with `Assert.Fail` turned it red.
+
+## D06. Flyway owns the schema
+- **Decision.** Plain SQL migrations in [db/migrations](../db/migrations), applied by a one-shot `flyway` container. EF Core never creates or alters tables. A committed migration is never edited; mistakes are fixed by a new one.
+- **Alternatives.** EF Core migrations.
+- **Why.** The schema is reviewed as SQL and serves every client (EF Core, Dapper, psql). Flyway validates names and checksums: a misnamed file and an edited applied migration were both rejected in a check. Both tools take a database lock, so concurrent startup was not a deciding factor.
+
+## D07. Surrogate identity key and a business key per source
+- **Decision.** `id bigint GENERATED ALWAYS AS IDENTITY` as the primary key; `UNIQUE (source, external_id)` as the duplicate key; a CHECK constraint lists the known sources. For Djinni, `external_id` is the number from the link (`/jobs/863059-...` → `863059`).
+- **Alternatives.** GUID keys; the RSS `guid` as the duplicate key.
+- **Why.** A sequential bigint keeps indexes compact; `ALWAYS` rejects an explicit id. The Djinni `guid` contains a timestamp, so it is not stable. Each source keeps its own key; the same vacancy on two sites is two rows (an intentional simplification).
+
+## D08. Untrusted XML: DTD prohibited
+- **Decision.** Every feed is loaded through [SafeXml.cs](../src/VacancyRadar.Infrastructure/Rss/SafeXml.cs): `DtdProcessing.Prohibit`, `XmlResolver = null`.
+- **Alternatives.** Default reader settings.
+- **Why.** A DTD enables XXE (reading local files or internal URLs through entities) and entity expansion attacks. The settings are explicit so the intent survives refactoring. Tests send both attacks and expect a rejection.
+
+## D09. Feed HTML becomes plain text with AngleSharp
+- **Decision.** [HtmlToText.cs](../src/VacancyRadar.Infrastructure/Html/HtmlToText.cs) parses descriptions with AngleSharp, drops `script`, `style`, `iframe` and similar elements, turns blocks, `<br>` and list items into line breaks, and stores only text.
+- **Alternatives.** Regular expressions; an HTML sanitizer that keeps safe tags.
+- **Why.** Regular expressions cannot parse HTML reliably. Nothing in the product needs formatting, and stored text cannot execute in a browser or an email.
+
+## D10. Feed parser separated from HTTP
+- **Decision.** `DjinniFeedParser` maps a stream to vacancies; `DjinniSource` downloads with a typed `HttpClient` from `IHttpClientFactory` (clear User-Agent, 30 s timeout) and calls the parser. A broken item is skipped with a warning; a document that is not RSS fails as a whole. Dates are parsed as RFC 822 with fixed formats and the invariant culture into `DateTimeOffset`.
+- **Alternatives.** One class that downloads and parses; `new HttpClient()` per call.
+- **Why.** The parser is tested with files and no mocks; the HTTP part is tested through the real DI registration with a stub handler. The factory manages handler lifetimes and DNS changes.
+
+## D11. Fictional test feeds
+- **Decision.** Test feeds in the repository copy the structure of real feeds but contain made-up companies, texts and numbers. A real copy is kept only locally, in the Git-ignored `.local/` folder, for one-off checks.
+- **Alternatives.** Real feeds as fixtures.
+- **Why.** The repository is public; copies of real job postings must not be published.
+
+## D12. Batch insert with ON CONFLICT through EF Core
+- **Decision.** [VacancyRepository.cs](../src/VacancyRadar.Infrastructure/Persistence/VacancyRepository.cs) saves a batch in one statement: `INSERT … SELECT FROM unnest(@arrays) ON CONFLICT (source, external_id) DO NOTHING`, through `Database.ExecuteSqlAsync` with parameters. Dates are converted to UTC for `timestamptz`.
+- **Alternatives.** EF Core `AddRange` after a SELECT of existing keys; one INSERT per vacancy; Dapper.
+- **Why.** Only the database can reject duplicates atomically, including when two collectors write at once; "SELECT, then INSERT" has a race, and one duplicate fails a whole `SaveChanges`. One statement means one round trip, and the returned row count gives "new" versus "already stored". EF Core has no ON CONFLICT API, and Dapper is reserved for search (TZ §6). A skipped conflict still advances the identity sequence, so ids have gaps.
+
+## D13. Collector loop: BackgroundService and PeriodicTimer
+- **Decision.** [CollectorWorker.cs](../src/VacancyRadar.Collector/CollectorWorker.cs) runs [VacancyCollector.cs](../src/VacancyRadar.Collector/VacancyCollector.cs) on a `PeriodicTimer`, with a new DI scope per run. A failing source is logged and the others continue; a failed run does not stop the host; cancellation on shutdown is not an error. `Collector:Interval` must be at least 30 minutes (the site rule in TZ §5). `Collector:RunOnStartup` is off in Development, so restarts while debugging do not read the site.
+- **Alternatives.** `System.Threading.Timer`; Quartz.NET or Hangfire; an external cron that runs the app once.
+- **Why.** `PeriodicTimer` awaits each run, so runs never overlap. The scoped `DbContext` must not live in a singleton. Since .NET 8 an unhandled exception in a `BackgroundService` stops the host, so each run catches its own errors. In Production a restart still starts a run at once; storing the last run time would close that gap.
+
+## D14. Microservices only from stage 3
+- **Decision.** Stages 1–2 are one vertical slice: Collector and Api are two processes over one database. Stage 3 splits out Matcher and Notifier with RabbitMQ, an outbox and idempotent consumers.
+- **Alternatives.** Microservices from the start.
+- **Why.** A split adds a network, queues and consistency work. It pays off where there is a reason: slow, failing email delivery must not block collection. Until then the services share a schema and are not microservices yet.
