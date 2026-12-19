@@ -26,6 +26,7 @@ Add a retrospective to the PLAN.md log: what went wrong and what we change in th
 - Commit and push only when asked.
 - Commit messages: one short line in English with a Conventional Commits prefix (`feat:`, `fix:`, `docs:`, `test:`, `build:`, `ci:`, `refactor:`, `chore:`), no Co-Authored-By line. Show the message and the staged files to the user and wait for approval before committing.
 - Git author email is the GitHub noreply address; never commit a personal email.
+- Database schema changes only through Flyway migrations in `db/migrations/`, named `V<number>__<description>.sql`. Never edit a migration that has been committed: fix mistakes with a new migration. One migration is one logical change.
 
 ## Commands
 Extend this section as build, test and run commands appear.
@@ -35,4 +36,5 @@ Extend this section as build, test and run commands appear.
 - Run Api: `dotnet run --project src/VacancyRadar.Api` (http://localhost:5256)
 - Run Collector: `dotnet run --project src/VacancyRadar.Collector`
 - Infrastructure (PostgreSQL): copy `.env.example` to `.env` once, then `docker compose up -d`; stop with `docker compose down` (data stays in the `postgres-data` volume)
+- Migrations: `docker compose up -d` applies new ones automatically; status `docker compose run --rm flyway info`; apply manually `docker compose run --rm flyway migrate`
 - psql: `docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'`

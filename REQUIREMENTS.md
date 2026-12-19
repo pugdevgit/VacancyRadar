@@ -6,7 +6,7 @@ Source: a real Middle .NET Developer job posting, December 2026. The list is a p
 
 Statuses: ⬜ not started · 🟨 in progress · ✅ done
 
-**Done: 1 of 22** (required 1 of 17, nice to have 0 of 5)
+**Done: 2 of 22** (required 1 of 17, nice to have 1 of 5)
 
 ## Responsibilities and requirements
 
@@ -15,7 +15,7 @@ Statuses: ⬜ not started · 🟨 in progress · ✅ done
 | R01 | C# and .NET | all services build and are covered by tests | 0–6 | 🟨 | [VacancyRadar.slnx](VacancyRadar.slnx) builds with 0 warnings; xUnit runs in [Tests](tests/VacancyRadar.Tests/Logging/LoggingConfigurationTests.cs); domain logic and its tests pending |
 | R02 | REST API | endpoints with tests, OpenAPI via `FastEndpoints.Swagger` | 1 | ⬜ | |
 | R03 | EF Core or Dapper | EF Core for writes, Dapper for search | 1, 5 | ⬜ | |
-| R04 | PostgreSQL and SQL | migrations, queries, integration tests | 1 | ⬜ | |
+| R04 | PostgreSQL and SQL | migrations, queries, integration tests | 1 | 🟨 | [V1__create_vacancies.sql](db/migrations/V1__create_vacancies.sql); queries and integration tests pending |
 | R05 | RabbitMQ | queues, outbox, retries, dead-letter | 3 | ⬜ | |
 | R06 | Microservices | Collector, Matcher, Notifier, Api run separately | 3 | ⬜ | |
 | R07 | Multithreading | `Channels`, `CancellationToken`, concurrent write test on a single vacancy | 3 | ⬜ | |
@@ -36,7 +36,7 @@ Statuses: ⬜ not started · 🟨 in progress · ✅ done
 |---|---|---|---|---|---|
 | N01 | FastEndpoints | the Api is built on it | 1 | ⬜ | |
 | N02 | OIDC login | login via Keycloak | 4 | ⬜ | |
-| N03 | Liquibase / Flyway | Flyway migrations | 1 | ⬜ | |
+| N03 | Liquibase / Flyway | Flyway migrations | 1 | ✅ | [db/migrations](db/migrations), `flyway` service in [docker-compose.yml](docker-compose.yml) |
 | N04 | CI/CD | build, tests, images, server update | 0, 6 | 🟨 | [ci.yml](.github/workflows/ci.yml) builds and tests on push and pull requests; images and server update pending (stage 6) |
 | N05 | Portfolio of completed work | public repository with a README | 2, 6 | ⬜ | |
 
