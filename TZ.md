@@ -106,6 +106,18 @@ Vacancy texts are in Ukrainian, Russian or English. This matters for scoring rul
 - Check the site's rules before reading pages.
 - Feed URLs are set in configuration.
 
+### How to add a source
+The `vacancies` table describes a vacancy in general, not a vacancy of one site. Each source is an adapter that maps its own format to the common `Vacancy` model, so adding a source does not change the table.
+
+1. Check the site's rules and the allowed request rate (see above).
+2. Add a class `XxxSource : IVacancySource` and define its `external_id` rule: a stable id from the source (for example, the number from the vacancy URL); if there is none, the normalized URL (without `utm_` parameters and the trailing `/`) or its hash. `external_id` only has to be unique within its source.
+3. Add a fictional test feed and parsing tests.
+4. Add a migration that allows the new name in the `CHECK` constraint on `vacancies.source`.
+5. Put the feed URL in configuration.
+
+Fields that only one source has are not stored for now. If they become useful, a `source_data jsonb` column is added by a migration.
+The same vacancy published on two sites is stored as two rows; cross-source duplicates are not detected (an intentional simplification).
+
 ## 6. Data
 
 | Table | Main fields | Stage |
