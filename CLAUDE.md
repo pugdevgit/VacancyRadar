@@ -32,3 +32,5 @@ Extend this section as build, test and run commands appear.
 - Test: `dotnet test VacancyRadar.slnx`
 - Run Api: `dotnet run --project src/VacancyRadar.Api` (http://localhost:5256)
 - Run Collector: `dotnet run --project src/VacancyRadar.Collector`
+- Infrastructure (PostgreSQL): copy `.env.example` to `.env` once, then `docker compose up -d`; stop with `docker compose down` (data stays in the `postgres-data` volume)
+- psql: `docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'`
