@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fictional feed in the format of the Djinni RSS feed. Companies, texts and numbers are made up (TZ §10). -->
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Latest Job Vacancies (fictional)</title>
+    <link>https://djinni.co/jobs/</link>
+    <description>Fictional feed for parser tests.</description>
+    <language>uk</language>
+    <category>.NET</category>
+
+    <!-- 1. A simple valid item. -->
+    <item>
+      <title>Middle .NET Developer at Contoso</title>
+      <link>https://djinni.co/jobs/100001-middle-net-developer/</link>
+      <description>&lt;p&gt;Contoso builds logistics software.&lt;/p&gt;&lt;p&gt;We use C# and PostgreSQL.&lt;/p&gt;</description>
+      <pubDate>Fri, 18 Dec 2026 16:10:26 +0200</pubDate>
+      <guid>https://djinni.co/jobs/100001-middle-net-developer/</guid>
+      <category>.NET</category>
+    </item>
+
+    <!-- 2. A valid item with harder HTML: headings, a list, entities and a script. -->
+    <item>
+      <title>Senior .NET Engineer at Fabrikam</title>
+      <link>https://djinni.co/jobs/100002-senior-net-engineer/</link>
+      <description>&lt;h3&gt;Requirements&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;C# &amp;amp; .NET&amp;nbsp;10&lt;/li&gt;&lt;li&gt;SQL&lt;/li&gt;&lt;/ul&gt;&lt;script&gt;alert('x')&lt;/script&gt;&lt;p&gt;Remote &amp;lt;3 days a week&lt;br&gt;Kyiv office&lt;/p&gt;</description>
+      <pubDate>Thu, 17 Dec 2026 09:05:00 +0200</pubDate>
+      <guid>https://djinni.co/jobs/100002-senior-net-engineer/</guid>
+    </item>
+
+    <!-- 3. A valid item: link without a slug, date in GMT. -->
+    <item>
+      <title>Junior C# Developer at Northwind</title>
+      <link>https://djinni.co/jobs/100003/</link>
+      <description>Plain text description.</description>
+      <pubDate>Wed, 16 Dec 2026 08:00:00 GMT</pubDate>
+      <guid>https://djinni.co/jobs/100003/</guid>
+    </item>
+
+    <!-- 4. Broken: no link. -->
+    <item>
+      <title>QA Engineer at Contoso</title>
+      <description>No link.</description>
+      <pubDate>Wed, 16 Dec 2026 08:00:00 +0200</pubDate>
+    </item>
+
+    <!-- 5. Broken: the link has no vacancy number. -->
+    <item>
+      <title>Company page</title>
+      <link>https://djinni.co/company/42/</link>
+      <description>Not a vacancy.</description>
+      <pubDate>Wed, 16 Dec 2026 08:00:00 +0200</pubDate>
+    </item>
+
+    <!-- 6. Broken: no title. -->
+    <item>
+      <link>https://djinni.co/jobs/100006-no-title/</link>
+      <description>No title.</description>
+      <pubDate>Wed, 16 Dec 2026 08:00:00 +0200</pubDate>
+    </item>
+
+    <!-- 7. Broken: invalid date. -->
+    <item>
+      <title>DevOps Engineer at Fabrikam</title>
+      <link>https://djinni.co/jobs/100007-devops-engineer/</link>
+      <description>Bad date.</description>
+      <pubDate>yesterday</pubDate>
+    </item>
+  </channel>
+</rss>

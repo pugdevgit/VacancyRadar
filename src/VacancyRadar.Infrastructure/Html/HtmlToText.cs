@@ -63,12 +63,13 @@ public static partial class HtmlToText
             .Split('\n')
             .Select(line => Spaces().Replace(line, " ").Trim());
 
-        return BlankLines().Replace(string.Join('\n', lines), "\n\n").Trim();
+        return LineBreaks().Replace(string.Join('\n', lines), "\n").Trim();
     }
 
     [GeneratedRegex(@"[ \t\f\v]+")]
     private static partial Regex Spaces();
 
-    [GeneratedRegex(@"\n{3,}")]
-    private static partial Regex BlankLines();
+    // Empty lines are dropped: one line break between blocks is enough for plain text.
+    [GeneratedRegex(@"\n{2,}")]
+    private static partial Regex LineBreaks();
 }

@@ -15,6 +15,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Fictional test feeds are read from the output folder. -->
+    <None Update="**\Feeds\*.xml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\VacancyRadar.Core\VacancyRadar.Core.csproj" />
     <ProjectReference Include="..\..\src\VacancyRadar.Infrastructure\VacancyRadar.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\VacancyRadar.Api\VacancyRadar.Api.csproj" />
