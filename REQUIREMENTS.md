@@ -37,7 +37,7 @@ Statuses: ⬜ not started · 🟨 in progress · ✅ done
 | N01 | FastEndpoints | the Api is built on it | 1 | ⬜ | |
 | N02 | OIDC login | login via Keycloak | 4 | ⬜ | |
 | N03 | Liquibase / Flyway | Flyway migrations | 1 | ⬜ | |
-| N04 | CI/CD | build, tests, images, server update | 0, 6 | ⬜ | |
+| N04 | CI/CD | build, tests, images, server update | 0, 6 | 🟨 | [ci.yml](.github/workflows/ci.yml) builds and tests on push and pull requests; images and server update pending (stage 6) |
 | N05 | Portfolio of completed work | public repository with a README | 2, 6 | ⬜ | |
 
 ## Not verified by the project
