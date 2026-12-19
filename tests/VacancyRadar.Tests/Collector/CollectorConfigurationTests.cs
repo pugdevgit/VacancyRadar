@@ -1,0 +1,91 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+using VacancyRadar.Collector;
+using VacancyRadar.Core.Vacancies;
+using VacancyRadar.Tests.Support;
+
+namespace VacancyRadar.Tests.Collector;
+
+/// <summary>Checks the collector registration without starting it and without a database.</summary>
+public class CollectorConfigurationTests
+{
+    // Never used to connect: AddDbContext only stores it.
+    private const string DummyConnectionString = "Host=localhost;Database=unused";
+
+    [Theory]
+    [InlineData(null, 30)] // the default
+    [InlineData("00:30:00", 30)]
+    [InlineData("01:00:00", 60)]
+    public void Interval_of_30_minutes_or_more_is_accepted(string? interval, int expectedMinutes)
+    {
+        using var provider = Build(interval);
+
+        Assert.Equal(TimeSpan.FromMinutes(expectedMinutes), provider.GetRequiredService<IOptions<CollectorOptions>>().Value.Interval);
+    }
+
+    [Theory]
+    [InlineData("00:29:59")]
+    [InlineData("00:01:00")]
+    [InlineData("00:00:00")]
+    public void Interval_shorter_than_30_minutes_is_rejected(string interval)
+    {
+        using var provider = Build(interval);
+
+        var error = Assert.Throws<OptionsValidationException>(
+            () => provider.GetRequiredService<IOptions<CollectorOptions>>().Value);
+        Assert.Contains("Collector:Interval", error.Message);
+    }
+
+    [Fact]
+    public void Everything_the_worker_needs_is_registered()
+    {
+        using var provider = Build(interval: null);
+        using var scope = provider.CreateScope();
+
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<VacancyCollector>());
+        Assert.NotEmpty(scope.ServiceProvider.GetServices<IVacancySource>());
+        Assert.Contains(provider.GetServices<IHostedService>(), s => s is CollectorWorker);
+    }
+
+    [Fact]
+    public void Missing_connection_string_fails_with_a_clear_message()
+    {
+        var configuration = new ConfigurationBuilder().Build();
+
+        var error = Assert.Throws<InvalidOperationException>(
+            () => new ServiceCollection().AddCollector(configuration));
+        Assert.Contains("ConnectionStrings:VacancyRadar", error.Message);
+    }
+
+    [Theory]
+    [InlineData("Production", true)]
+    [InlineData("Development", false)]
+    public void Collector_runs_on_startup_except_in_development(string environment, bool expected)
+    {
+        var options = ServiceConfiguration.Load("VacancyRadar.Collector", environment)
+            .GetSection(CollectorOptions.SectionName).Get<CollectorOptions>() ?? new CollectorOptions();
+
+        Assert.Equal(expected, options.RunOnStartup);
+        Assert.True(options.Interval >= CollectorOptions.MinimumInterval);
+    }
+
+    private static ServiceProvider Build(string? interval)
+    {
+        var settings = new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:VacancyRadar"] = DummyConnectionString,
+            ["Sources:Djinni:FeedUrl"] = "https://djinni.co/jobs/rss/?primary_keyword=.NET",
+        };
+        if (interval is not null)
+        {
+            settings["Collector:Interval"] = interval;
+        }
+
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        var services = new ServiceCollection().AddLogging();
+        services.AddCollector(configuration);
+        return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+    }
+}

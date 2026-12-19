@@ -1,0 +1,130 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using VacancyRadar.Collector;
+using VacancyRadar.Core.Vacancies;
+
+namespace VacancyRadar.Tests.Collector;
+
+public class VacancyCollectorTests
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task New_vacancies_from_all_sources_are_saved()
+    {
+        var repository = new FakeRepository();
+        var collector = Create(repository, new FakeSource("a", Vacancy("a", "1"), Vacancy("a", "2")), new FakeSource("b", Vacancy("b", "1")));
+
+        var summary = await collector.RunAsync(Ct);
+
+        Assert.Equal(new CollectionSummary(Fetched: 3, Inserted: 3, FailedSources: 0), summary);
+        Assert.Equal(["a:1", "a:2", "b:1"], repository.Stored);
+    }
+
+    [Fact]
+    public async Task Already_stored_vacancies_are_not_counted_as_new()
+    {
+        var repository = new FakeRepository();
+        var collector = Create(repository, new FakeSource("a", Vacancy("a", "1"), Vacancy("a", "2")));
+
+        await collector.RunAsync(Ct);
+        var second = await collector.RunAsync(Ct);
+
+        Assert.Equal(new CollectionSummary(Fetched: 2, Inserted: 0, FailedSources: 0), second);
+        Assert.Equal(2, repository.Stored.Count);
+    }
+
+    [Fact]
+    public async Task Failing_source_does_not_stop_the_others()
+    {
+        var repository = new FakeRepository();
+        var collector = Create(
+            repository,
+            new FakeSource("broken", new HttpRequestException("503")),
+            new FakeSource("b", Vacancy("b", "1")));
+
+        var summary = await collector.RunAsync(Ct);
+
+        Assert.Equal(new CollectionSummary(Fetched: 1, Inserted: 1, FailedSources: 1), summary);
+        Assert.Equal(["b:1"], repository.Stored);
+    }
+
+    [Fact]
+    public async Task Failing_storage_is_counted_per_source()
+    {
+        var repository = new FakeRepository { Failure = new InvalidOperationException("database is down") };
+        var collector = Create(repository, new FakeSource("a", Vacancy("a", "1")), new FakeSource("b", Vacancy("b", "1")));
+
+        var summary = await collector.RunAsync(Ct);
+
+        Assert.Equal(new CollectionSummary(Fetched: 0, Inserted: 0, FailedSources: 2), summary);
+    }
+
+    [Fact]
+    public async Task Cancellation_stops_the_run_instead_of_being_logged_as_a_failure()
+    {
+        using var cts = new CancellationTokenSource();
+        var collector = Create(new FakeRepository(), new FakeSource("a", onFetch: cts.Cancel), new FakeSource("b", Vacancy("b", "1")));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => collector.RunAsync(cts.Token));
+    }
+
+    private static VacancyCollector Create(FakeRepository repository, params IVacancySource[] sources) =>
+        new(sources, repository, NullLogger<VacancyCollector>.Instance);
+
+    private static Vacancy Vacancy(string source, string externalId) => new(
+        source, externalId, new Uri($"https://example.test/{source}/{externalId}"), "Title",
+        null, null, null, "Text", new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero));
+
+    private sealed class FakeSource : IVacancySource
+    {
+        private readonly Vacancy[] _vacancies = [];
+        private readonly Exception? _failure;
+        private readonly Action? _onFetch;
+
+        public FakeSource(string name, params Vacancy[] vacancies) => (Name, _vacancies) = (name, vacancies);
+
+        public FakeSource(string name, Exception failure) => (Name, _failure) = (name, failure);
+
+        public FakeSource(string name, Action onFetch) => (Name, _onFetch) = (name, onFetch);
+
+        public string Name { get; }
+
+        public Task<IReadOnlyList<Vacancy>> FetchAsync(CancellationToken ct)
+        {
+            _onFetch?.Invoke();
+            ct.ThrowIfCancellationRequested();
+            return _failure is null
+                ? Task.FromResult<IReadOnlyList<Vacancy>>(_vacancies)
+                : Task.FromException<IReadOnlyList<Vacancy>>(_failure);
+        }
+    }
+
+    /// <summary>Behaves like the unique key in the database: a known (source, external id) is skipped.</summary>
+    private sealed class FakeRepository : IVacancyRepository
+    {
+        public List<string> Stored { get; } = [];
+
+        public Exception? Failure { get; init; }
+
+        public Task<int> AddNewAsync(IReadOnlyList<Vacancy> vacancies, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (Failure is not null)
+            {
+                return Task.FromException<int>(Failure);
+            }
+
+            var added = 0;
+            foreach (var key in vacancies.Select(v => $"{v.Source}:{v.ExternalId}"))
+            {
+                if (!Stored.Contains(key))
+                {
+                    Stored.Add(key);
+                    added++;
+                }
+            }
+
+            return Task.FromResult(added);
+        }
+    }
+}
