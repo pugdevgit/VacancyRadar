@@ -25,7 +25,9 @@ public class DependencyTests
                 "Microsoft.EntityFrameworkCore",
                 "Npgsql",
                 "Dapper",
-                "Microsoft.AspNetCore")
+                "Microsoft.AspNetCore",
+                "System.Net.Http",
+                "AngleSharp")
             .GetResult();
 
         AssertSuccessful(result);

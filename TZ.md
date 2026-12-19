@@ -75,7 +75,7 @@ Every intentional simplification is recorded in the "Intentional simplifications
 
 ## 5. Data sources
 
-A common interface, one class per source inside Collector:
+A common interface in Core (a port), one class per source in Infrastructure (an adapter); Collector only runs them on a timer:
 
 ```csharp
 public interface IVacancySource
@@ -156,7 +156,7 @@ FastEndpoints is used. Errors are returned as Problem Details.
 
 ### Security
 - Secrets only in `dotnet user-secrets` and `.env`; the repository contains `.env.example`.
-- HTML from feeds is sanitized or converted to plain text.
+- HTML from feeds is converted to plain text with AngleSharp (an HTML parser): no HTML is stored, so there is nothing to execute. Regular expressions are not used for this.
 - SQL is parameterized only.
 - XML is parsed with DTD processing prohibited.
 - Rate limiting in Api.

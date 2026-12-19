@@ -3,6 +3,12 @@
   <!-- PostgreSQL, RSS, email and queue implementations. -->
 
   <ItemGroup>
+    <PackageReference Include="AngleSharp" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\VacancyRadar.Core\VacancyRadar.Core.csproj" />
   </ItemGroup>
 
