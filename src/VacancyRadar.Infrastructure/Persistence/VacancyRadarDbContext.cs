@@ -4,6 +4,12 @@ namespace VacancyRadar.Infrastructure.Persistence;
 
 /// <summary>
 /// EF Core context for the VacancyRadar database. The schema is owned by Flyway migrations (TZ §6):
-/// EF Core never creates or alters tables. Entity mappings for reading are added together with the Api.
+/// EF Core never creates or alters tables, it only maps the existing ones.
 /// </summary>
-public sealed class VacancyRadarDbContext(DbContextOptions<VacancyRadarDbContext> options) : DbContext(options);
+public sealed class VacancyRadarDbContext(DbContextOptions<VacancyRadarDbContext> options) : DbContext(options)
+{
+    public DbSet<VacancyEntity> Vacancies => Set<VacancyEntity>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(VacancyRadarDbContext).Assembly);
+}

@@ -10,24 +10,12 @@ internal static class ServiceConfiguration
     /// </summary>
     public static IConfiguration Load(string project, string environment)
     {
-        var projectDirectory = Path.Combine(FindRepositoryRoot(), "src", project);
+        var projectDirectory = Path.Combine(RepositoryPaths.Root, "src", project);
 
         return new ConfigurationBuilder()
             .SetBasePath(projectDirectory)
             .AddJsonFile("appsettings.json", optional: false)
             .AddJsonFile($"appsettings.{environment}.json", optional: true)
             .Build();
-    }
-
-    private static string FindRepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "VacancyRadar.slnx")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName
-            ?? throw new InvalidOperationException("Repository root with VacancyRadar.slnx was not found.");
     }
 }

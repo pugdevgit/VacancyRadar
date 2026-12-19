@@ -20,6 +20,10 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 | D12 | [Batch insert with ON CONFLICT through EF Core](#d12-batch-insert-with-on-conflict-through-ef-core) | 2026-12-19 |
 | D13 | [Collector loop: BackgroundService and PeriodicTimer](#d13-collector-loop-backgroundservice-and-periodictimer) | 2026-12-19 |
 | D14 | [Microservices only from stage 3](#d14-microservices-only-from-stage-3) | 2026-12-19 |
+| D15 | [Read endpoints query DbContext directly](#d15-read-endpoints-query-dbcontext-directly) | 2026-12-19 |
+| D16 | [Errors as Problem Details from three places](#d16-errors-as-problem-details-from-three-places) | 2026-12-19 |
+| D17 | [Health check through the database](#d17-health-check-through-the-database) | 2026-12-19 |
+| D18 | [Endpoint tests on a real PostgreSQL with the same migrations](#d18-endpoint-tests-on-a-real-postgresql-with-the-same-migrations) | 2026-12-19 |
 
 ## D01. .NET 10 LTS with central build settings
 - **Decision.** .NET 10 (LTS), SDK pinned in `global.json` with `rollForward: latestPatch`. Nullable reference types, latest analyzers and `TreatWarningsAsErrors` for every project in [Directory.Build.props](../Directory.Build.props). Package versions in one place with Central Package Management ([Directory.Packages.props](../Directory.Packages.props)).
@@ -90,3 +94,23 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 - **Decision.** Stages 1–2 are one vertical slice: Collector and Api are two processes over one database. Stage 3 splits out Matcher and Notifier with RabbitMQ, an outbox and idempotent consumers.
 - **Alternatives.** Microservices from the start.
 - **Why.** A split adds a network, queues and consistency work. It pays off where there is a reason: slow, failing email delivery must not block collection. Until then the services share a schema and are not microservices yet.
+
+## D15. Read endpoints query DbContext directly
+- **Decision.** Each Api slice ([ListVacancies](../src/VacancyRadar.Api/Features/Vacancies/ListVacancies), [GetVacancy](../src/VacancyRadar.Api/Features/Vacancies/GetVacancy)) owns its request, validator, response and query. The query uses `VacancyRadarDbContext` with `AsNoTracking` and a `Select` straight into the response record. `VacancyEntity` is mapped to the Flyway table with explicit column names. The list is returned as `{ "items": [...] }` without descriptions.
+- **Alternatives.** Read methods on a repository port in Core; MediatR handlers; mapping the Core `Vacancy`; the `EFCore.NamingConventions` package for snake_case.
+- **Why.** Writes go through a port because they have a rule to protect (no duplicates); reads have none, so a repository would only pass calls through and push Api-only models into Core. The projection reads only the needed columns, and in stage 5 the search can move to Dapper inside one folder. FastEndpoints already is the request handler, so MediatR would add a second dispatch layer. The Core `Vacancy` has no id on purpose, and eleven explicit column names are cheaper than a dependency. The two slices repeat fields on purpose, so one can change without the other. The wrapper object leaves room for a pagination cursor without a breaking change.
+
+## D16. Errors as Problem Details from three places
+- **Decision.** Validation errors (400) come from FastEndpoints with `UseProblemDetails()`; empty error responses such as 404 for an unknown id or route get a body from `UseStatusCodePages()`; unhandled exceptions become a 500 through `UseExceptionHandler()` with `AddProblemDetails()`, without a stack trace or connection details.
+- **Alternatives.** Building a `ProblemHttpResult` by hand in each endpoint; a custom exception middleware.
+- **Why.** Every error a client sees has one format (RFC 9457) with no per-endpoint code, and nothing internal leaks. Tests check the status and the `application/problem+json` content type for each case.
+
+## D17. Health check through the database
+- **Decision.** `GET /health` uses the built-in ASP.NET Core health checks with `AddDbContextCheck<VacancyRadarDbContext>()`: 200 `Healthy` when PostgreSQL answers, 503 `Unhealthy` when it does not.
+- **Alternatives.** An endpoint that always answers "OK"; the third-party `AspNetCore.HealthChecks.NpgSql`.
+- **Why.** A health check that cannot see the database reports a broken Api as healthy. The Microsoft package uses the same `DbContext` and connection string as the endpoints. Separate liveness and readiness probes come with Kubernetes (stage 6).
+
+## D18. Endpoint tests on a real PostgreSQL with the same migrations
+- **Decision.** [PostgresFixture.cs](../tests/VacancyRadar.Tests/Support/Database/PostgresFixture.cs) starts PostgreSQL in Testcontainers and runs the Flyway image against it on a container network, with `db/migrations` copied in. Both image tags are read from `docker-compose.yml`. The Api runs in memory through `WebApplicationFactory<Program>` in the Production environment; each test empties the table first, and the database tests run in one xUnit collection, one after another.
+- **Alternatives.** Replacing the query with a fake; EF Core InMemory or SQLite; applying the SQL files directly from the test.
+- **Why.** A fake cannot catch a wrong column name or a broken query, and InMemory or SQLite behave differently from PostgreSQL (Microsoft advises against them for this). Running the real Flyway image tests the migrations exactly as they are applied in Docker Compose, and reading the tags from that file keeps the tests on the same versions after Dependabot updates. The cost is Docker on every test run and about 10 seconds for the containers; GitHub runners have Docker.

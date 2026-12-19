@@ -1,0 +1,32 @@
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using VacancyRadar.Core.Vacancies;
+using VacancyRadar.Infrastructure.Persistence;
+
+namespace VacancyRadar.Tests.Api;
+
+/// <summary>
+/// Runs the real Api in memory with its real Program.cs, pointed at the given database.
+/// The Production environment is used, so tests see what is deployed (for example, no developer error page).
+/// </summary>
+internal sealed class ApiFactory(string connectionString) : WebApplicationFactory<Program>
+{
+    /// <summary>A port where nothing listens: the connection is refused at once.</summary>
+    public const string UnreachableDatabase =
+        "Host=127.0.0.1;Port=1;Database=none;Username=none;Password=none;Timeout=3";
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Production");
+        builder.UseSetting($"ConnectionStrings:{PersistenceServiceCollectionExtensions.ConnectionStringName}", connectionString);
+    }
+
+    /// <summary>Saves vacancies the way the collector does, through the Api's own repository registration.</summary>
+    public async Task SeedAsync(params Vacancy[] vacancies)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        var repository = scope.ServiceProvider.GetRequiredService<IVacancyRepository>();
+        await repository.AddNewAsync(vacancies, TestContext.Current.CancellationToken);
+    }
+}

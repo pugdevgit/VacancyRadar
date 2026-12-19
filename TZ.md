@@ -143,13 +143,17 @@ EF Core is used for regular operations, Dapper for search and reports.
 
 | Method | Purpose | Stage |
 |---|---|---|
-| `GET /vacancies` | search with filters and keyset pagination | 1; pagination and full-text search — 5 |
+| `GET /vacancies` | newest vacancies, filter by source, `limit` up to 100 | 1 |
+| `GET /vacancies` | full-text search and keyset pagination | 5 |
 | `GET /vacancies/{id}` | a single vacancy | 1 |
 | `GET /health` | health check | 1 |
 | `GET /filters`, `PUT /filters` | user filters | 2 |
 | `POST /applications`, `GET /applications` | applications | 2 |
 
-FastEndpoints is used. Errors are returned as Problem Details.
+FastEndpoints is used; request validation uses FluentValidation, which FastEndpoints includes. Errors are returned as Problem Details (RFC 9457), including unhandled ones (500, without a stack trace).
+The list returns short items without the description; `GET /vacancies/{id}` returns the full vacancy.
+Read endpoints query `DbContext` directly with a projection to the response (no repository): reading has no rules to protect. Writes go through ports in Core.
+`GET /health` uses the built-in ASP.NET Core health checks with a database check: 200 when PostgreSQL is reachable, 503 when it is not.
 `FastEndpoints.Swagger` provides the OpenAPI description and Swagger UI; Swagger UI is enabled only in Development.
 
 ## 9. Non-functional requirements
@@ -191,7 +195,7 @@ FastEndpoints is used. Errors are returned as Problem Details.
 - Unit: feed parsing and scoring rules.
 - Architecture: `NetArchTest.Rules` checks that `Core` does not reference Infrastructure, Api, EF Core or Npgsql.
 - Concurrent writes: several threads save the same vacancy at the same time; one row remains in the database.
-- Integration: PostgreSQL in Testcontainers with the same migrations.
+- Integration: PostgreSQL in Testcontainers with the same migrations, applied by the same Flyway image as in Docker Compose. Api endpoints are tested through `WebApplicationFactory` (Microsoft.AspNetCore.Mvc.Testing) against that database.
 - Test feeds in the repository are fictional. Copies of real feeds are kept only locally, in a folder listed in `.gitignore`.
 
 ## 11. Out of scope

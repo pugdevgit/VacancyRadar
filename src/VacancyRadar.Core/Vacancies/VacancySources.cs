@@ -6,4 +6,7 @@ namespace VacancyRadar.Core.Vacancies;
 public static class VacancySources
 {
     public const string Djinni = "djinni";
+
+    /// <summary>Every known source, for example to validate a filter value in the Api.</summary>
+    public static IReadOnlyList<string> All { get; } = [Djinni];
 }

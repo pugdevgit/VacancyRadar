@@ -1,5 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
+  <PropertyGroup>
+    <UserSecretsId>VacancyRadar.Api-7c1f0b52-6a3e-4d8b-9f61-2e4b8d0a5c37</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="FastEndpoints" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\VacancyRadar.Core\VacancyRadar.Core.csproj" />
     <ProjectReference Include="..\VacancyRadar.Infrastructure\VacancyRadar.Infrastructure.csproj" />

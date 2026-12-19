@@ -6,16 +6,16 @@ Source: a real Middle .NET Developer job posting, December 2026. The list is a p
 
 Statuses: ⬜ not started · 🟨 in progress · ✅ done
 
-**Done: 2 of 22** (required 1 of 17, nice to have 1 of 5)
+**Done: 3 of 22** (required 1 of 17, nice to have 2 of 5)
 
 ## Responsibilities and requirements
 
 | ID | Requirement | How we prove it | Stage | Status | Evidence |
 |---|---|---|---|---|---|
-| R01 | C# and .NET | all services build and are covered by tests | 0–6 | 🟨 | [VacancyRadar.slnx](VacancyRadar.slnx) builds with 0 warnings; xUnit runs in [Tests](tests/VacancyRadar.Tests/Logging/LoggingConfigurationTests.cs); Djinni source covered by [parser](tests/VacancyRadar.Tests/Sources/Djinni/DjinniFeedParserTests.cs) and [HTTP](tests/VacancyRadar.Tests/Sources/Djinni/DjinniSourceTests.cs) tests; collector covered by [VacancyCollectorTests.cs](tests/VacancyRadar.Tests/Collector/VacancyCollectorTests.cs); Api and filter logic pending |
-| R02 | REST API | endpoints with tests, OpenAPI via `FastEndpoints.Swagger` | 1 | ⬜ | |
-| R03 | EF Core or Dapper | EF Core for writes, Dapper for search | 1, 5 | 🟨 | writes through EF Core in [VacancyRepository.cs](src/VacancyRadar.Infrastructure/Persistence/VacancyRepository.cs) (one parameterized `INSERT … ON CONFLICT DO NOTHING` per batch); Dapper for search pending (stage 5) |
-| R04 | PostgreSQL and SQL | migrations, queries, integration tests | 1 | 🟨 | [V1__create_vacancies.sql](db/migrations/V1__create_vacancies.sql); batch insert with `unnest` and `ON CONFLICT` in [VacancyRepository.cs](src/VacancyRadar.Infrastructure/Persistence/VacancyRepository.cs); integration tests pending |
+| R01 | C# and .NET | all services build and are covered by tests | 0–6 | 🟨 | [VacancyRadar.slnx](VacancyRadar.slnx) builds with 0 warnings; xUnit runs in [Tests](tests/VacancyRadar.Tests/Logging/LoggingConfigurationTests.cs); Djinni source covered by [parser](tests/VacancyRadar.Tests/Sources/Djinni/DjinniFeedParserTests.cs) and [HTTP](tests/VacancyRadar.Tests/Sources/Djinni/DjinniSourceTests.cs) tests; collector covered by [VacancyCollectorTests.cs](tests/VacancyRadar.Tests/Collector/VacancyCollectorTests.cs); Api covered by [endpoint tests](tests/VacancyRadar.Tests/Api); filter logic pending |
+| R02 | REST API | endpoints with tests, OpenAPI via `FastEndpoints.Swagger` | 1 | 🟨 | `GET /vacancies`, `GET /vacancies/{id}`, `GET /health` in [Features](src/VacancyRadar.Api/Features), errors as Problem Details; tested through `WebApplicationFactory` in [ListVacanciesTests.cs](tests/VacancyRadar.Tests/Api/ListVacanciesTests.cs), [GetVacancyTests.cs](tests/VacancyRadar.Tests/Api/GetVacancyTests.cs), [HealthTests.cs](tests/VacancyRadar.Tests/Api/HealthTests.cs), [ErrorHandlingTests.cs](tests/VacancyRadar.Tests/Api/ErrorHandlingTests.cs); OpenAPI pending |
+| R03 | EF Core or Dapper | EF Core for writes, Dapper for search | 1, 5 | 🟨 | writes through EF Core in [VacancyRepository.cs](src/VacancyRadar.Infrastructure/Persistence/VacancyRepository.cs) (one parameterized `INSERT … ON CONFLICT DO NOTHING` per batch); reads with `AsNoTracking` projections in the Api slices over the [explicit mapping](src/VacancyRadar.Infrastructure/Persistence/VacancyEntityConfiguration.cs); Dapper for search pending (stage 5) |
+| R04 | PostgreSQL and SQL | migrations, queries, integration tests | 1 | 🟨 | [V1__create_vacancies.sql](db/migrations/V1__create_vacancies.sql); batch insert with `unnest` and `ON CONFLICT` in [VacancyRepository.cs](src/VacancyRadar.Infrastructure/Persistence/VacancyRepository.cs); Api tests run on PostgreSQL in Testcontainers with the same Flyway image and migrations ([PostgresFixture.cs](tests/VacancyRadar.Tests/Support/Database/PostgresFixture.cs)); repository integration tests pending |
 | R05 | RabbitMQ | queues, outbox, retries, dead-letter | 3 | ⬜ | |
 | R06 | Microservices | Collector, Matcher, Notifier, Api run separately | 3 | ⬜ | |
 | R07 | Multithreading | `Channels`, `CancellationToken`, concurrent write test on a single vacancy | 3 | 🟨 | `CancellationToken` through sources, repository and [CollectorWorker.cs](src/VacancyRadar.Collector/CollectorWorker.cs) (`PeriodicTimer`, runs never overlap); `Channels` and the concurrent write test pending (stage 3) |
@@ -27,14 +27,14 @@ Statuses: ⬜ not started · 🟨 in progress · ✅ done
 | R13 | Cloud environment | a deployed instance on a server | 6 | ⬜ | |
 | R14 | KISS | "Intentional simplifications" section in the README | 2–6 | ⬜ | |
 | R15 | Clean Architecture | `Core` without external dependencies, architecture test (NetArchTest) | 0–2 | ✅ | [VacancyRadar.Core.csproj](src/VacancyRadar.Core/VacancyRadar.Core.csproj) has no references; [DependencyTests.cs](tests/VacancyRadar.Tests/Architecture/DependencyTests.cs) |
-| R16 | Feature slicing | `Api/Features`, each feature entirely in its own folder | 1–2 | ⬜ | |
+| R16 | Feature slicing | `Api/Features`, each feature entirely in its own folder | 1–2 | 🟨 | [ListVacancies](src/VacancyRadar.Api/Features/Vacancies/ListVacancies), [GetVacancy](src/VacancyRadar.Api/Features/Vacancies/GetVacancy) and [Health](src/VacancyRadar.Api/Features/Health): request, validator, response and query in one folder; filter and application slices pending (stage 2) |
 | R17 | Multi / single tenant | two modes and an isolation test | 2, 4 | ⬜ | |
 
 ## Nice to have
 
 | ID | Requirement | How we prove it | Stage | Status | Evidence |
 |---|---|---|---|---|---|
-| N01 | FastEndpoints | the Api is built on it | 1 | ⬜ | |
+| N01 | FastEndpoints | the Api is built on it | 1 | ✅ | [ListVacanciesEndpoint.cs](src/VacancyRadar.Api/Features/Vacancies/ListVacancies/ListVacanciesEndpoint.cs), [GetVacancyEndpoint.cs](src/VacancyRadar.Api/Features/Vacancies/GetVacancy/GetVacancyEndpoint.cs), validation with the built-in FluentValidation; [Program.cs](src/VacancyRadar.Api/Program.cs) |
 | N02 | OIDC login | login via Keycloak | 4 | ⬜ | |
 | N03 | Liquibase / Flyway | Flyway migrations | 1 | ✅ | [db/migrations](db/migrations), `flyway` service in [docker-compose.yml](docker-compose.yml) |
 | N04 | CI/CD | build, tests, images, server update | 0, 6 | 🟨 | [ci.yml](.github/workflows/ci.yml) builds and tests on push and pull requests; images and server update pending (stage 6) |
