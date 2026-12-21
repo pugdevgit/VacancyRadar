@@ -16,10 +16,14 @@ internal sealed class ApiFactory(string connectionString, string environment = "
     public const string UnreachableDatabase =
         "Host=127.0.0.1;Port=1;Database=none;Username=none;Password=none;Timeout=3";
 
+    /// <summary>The user from the settings; until stage 4 every request belongs to them.</summary>
+    public string TenantEmail { get; init; } = "user@example.com";
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(environment);
         builder.UseSetting($"ConnectionStrings:{PersistenceServiceCollectionExtensions.ConnectionStringName}", connectionString);
+        builder.UseSetting("Tenant:Email", TenantEmail);
     }
 
     /// <summary>Saves vacancies the way the collector does, through the Api's own repository registration.</summary>

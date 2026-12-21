@@ -1,11 +1,13 @@
 using FastEndpoints;
 using VacancyRadar.Api.Features.Health;
 using VacancyRadar.Api.OpenApi;
+using VacancyRadar.Api.Tenants;
 using VacancyRadar.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddPersistence(builder.Configuration);
+builder.Services.AddCurrentTenant(builder.Configuration);
 builder.Services.AddFastEndpoints();
 builder.Services.AddVacancyRadarOpenApi();
 builder.Services.AddVacancyRadarHealthChecks();

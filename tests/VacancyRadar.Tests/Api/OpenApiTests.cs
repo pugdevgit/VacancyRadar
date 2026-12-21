@@ -25,7 +25,7 @@ public sealed class OpenApiTests : IAsyncLifetime
     {
         var paths = (await GetDocumentAsync()).GetProperty("paths");
 
-        Assert.Equal(["/vacancies", "/vacancies/{id}"], paths.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(["/filters", "/vacancies", "/vacancies/{id}"], paths.EnumerateObject().Select(p => p.Name).Order());
     }
 
     [Fact]
@@ -43,15 +43,29 @@ public sealed class OpenApiTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("/vacancies", "400")]
-    [InlineData("/vacancies/{id}", "400")]
-    [InlineData("/vacancies/{id}", "404")]
-    public async Task Errors_are_described_as_problem_details(string path, string status)
+    [InlineData("get", "/vacancies", "400")]
+    [InlineData("get", "/vacancies/{id}", "400")]
+    [InlineData("get", "/vacancies/{id}", "404")]
+    [InlineData("get", "/filters", "404")]
+    [InlineData("put", "/filters", "400")]
+    public async Task Errors_are_described_as_problem_details(string method, string path, string status)
     {
-        var content = GetOperation(await GetDocumentAsync(), path)
+        var content = GetOperation(await GetDocumentAsync(), path, method)
             .GetProperty("responses").GetProperty(status).GetProperty("content");
 
         Assert.Equal([ApiResponses.ProblemJson], content.EnumerateObject().Select(c => c.Name));
+    }
+
+    [Fact]
+    public async Task Saving_a_filter_answers_only_204_and_requires_the_threshold()
+    {
+        var document = await GetDocumentAsync();
+
+        var responses = GetOperation(document, "/filters", "put").GetProperty("responses");
+        Assert.Equal(["204", "400"], responses.EnumerateObject().Select(r => r.Name).Order());
+        var required = document.GetProperty("components").GetProperty("schemas")
+            .GetProperty("PutFilterRequest").GetProperty("required");
+        Assert.Equal(["threshold"], required.EnumerateArray().Select(r => r.GetString()));
     }
 
     /// <summary>XML comments become public text, so notes for developers must stay in ordinary comments.</summary>
@@ -93,6 +107,6 @@ public sealed class OpenApiTests : IAsyncLifetime
     private Task<JsonElement> GetDocumentAsync() =>
         _development.CreateClient().GetFromJsonAsync<JsonElement>(DocumentPath, Ct);
 
-    private static JsonElement GetOperation(JsonElement document, string path) =>
-        document.GetProperty("paths").GetProperty(path).GetProperty("get");
+    private static JsonElement GetOperation(JsonElement document, string path, string method = "get") =>
+        document.GetProperty("paths").GetProperty(path).GetProperty(method);
 }
