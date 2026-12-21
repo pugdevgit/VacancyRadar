@@ -1,5 +1,6 @@
 using FastEndpoints;
 using Microsoft.EntityFrameworkCore;
+using VacancyRadar.Core.Vacancies;
 using VacancyRadar.Infrastructure.Persistence;
 
 namespace VacancyRadar.Api.Features.Vacancies.ListVacancies;
@@ -16,6 +17,13 @@ public sealed class ListVacanciesEndpoint(VacancyRadarDbContext db)
         Get("/vacancies");
         // Login appears in stage 4; until then the Api listens on localhost only (TZ §9).
         AllowAnonymous();
+        // The text for the OpenAPI description; the class comment is for developers and is not published.
+        Summary(s =>
+        {
+            s.Summary = "Newest vacancies";
+            s.Description =
+                $"Returns the newest vacancies first, optionally from one source: {string.Join(", ", VacancySources.All)}.";
+        });
     }
 
     public override async Task<ListVacanciesResponse> ExecuteAsync(ListVacanciesRequest req, CancellationToken ct)

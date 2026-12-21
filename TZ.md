@@ -154,7 +154,7 @@ FastEndpoints is used; request validation uses FluentValidation, which FastEndpo
 The list returns short items without the description; `GET /vacancies/{id}` returns the full vacancy.
 Read endpoints query `DbContext` directly with a projection to the response (no repository): reading has no rules to protect. Writes go through ports in Core.
 `GET /health` uses the built-in ASP.NET Core health checks with a database check: 200 when PostgreSQL is reachable, 503 when it is not.
-`FastEndpoints.Swagger` provides the OpenAPI description and Swagger UI; Swagger UI is enabled only in Development.
+`FastEndpoints.OpenApi` (based on `Microsoft.AspNetCore.OpenApi`) generates the OpenAPI description at `/openapi/v1.json`; Swagger UI at `/swagger` shows it. Only the UI package is taken from Swashbuckle (`Swashbuckle.AspNetCore.SwaggerUI`), not its generator. Both the description and the UI are enabled only in Development. `/health` is not described: it is a probe for Docker and Kubernetes, not part of the API for clients.
 
 ## 9. Non-functional requirements
 

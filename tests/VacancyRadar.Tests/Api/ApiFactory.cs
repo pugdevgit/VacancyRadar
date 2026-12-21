@@ -8,9 +8,9 @@ namespace VacancyRadar.Tests.Api;
 
 /// <summary>
 /// Runs the real Api in memory with its real Program.cs, pointed at the given database.
-/// The Production environment is used, so tests see what is deployed (for example, no developer error page).
+/// Production is the default environment, so tests see what is deployed (for example, no developer error page).
 /// </summary>
-internal sealed class ApiFactory(string connectionString) : WebApplicationFactory<Program>
+internal sealed class ApiFactory(string connectionString, string environment = "Production") : WebApplicationFactory<Program>
 {
     /// <summary>A port where nothing listens: the connection is refused at once.</summary>
     public const string UnreachableDatabase =
@@ -18,7 +18,7 @@ internal sealed class ApiFactory(string connectionString) : WebApplicationFactor
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Production");
+        builder.UseEnvironment(environment);
         builder.UseSetting($"ConnectionStrings:{PersistenceServiceCollectionExtensions.ConnectionStringName}", connectionString);
     }
 

@@ -14,6 +14,16 @@ public sealed class GetVacancyEndpoint(VacancyRadarDbContext db)
         Get("/vacancies/{id}");
         // Login appears in stage 4; until then the Api listens on localhost only (TZ §9).
         AllowAnonymous();
+        Summary(s =>
+        {
+            s.Summary = "One vacancy";
+            s.Description = "Returns the full vacancy with its description.";
+        });
+        Description(b => b
+            // FastEndpoints adds 400 only for endpoints with a validator; here it means a non-numeric id.
+            .ProducesProblemDetails(StatusCodes.Status400BadRequest)
+            // The result type documents 404 without its Problem Details body.
+            .ProducesProblem(StatusCodes.Status404NotFound));
     }
 
     public override async Task<Results<Ok<VacancyDetails>, NotFound>> ExecuteAsync(

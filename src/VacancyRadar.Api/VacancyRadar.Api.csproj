@@ -2,11 +2,17 @@
 
   <PropertyGroup>
     <UserSecretsId>VacancyRadar.Api-7c1f0b52-6a3e-4d8b-9f61-2e4b8d0a5c37</UserSecretsId>
+    <!-- XML comments of requests and responses go to the OpenAPI description (TZ §8).
+         CS1591 would demand a comment on every public member. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="FastEndpoints" />
+    <PackageReference Include="FastEndpoints.OpenApi" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" />
+    <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" />
   </ItemGroup>
 
   <ItemGroup>

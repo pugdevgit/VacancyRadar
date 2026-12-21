@@ -34,7 +34,7 @@ Extend this section as build, test and run commands appear.
 
 - Build: `dotnet build VacancyRadar.slnx`
 - Test: `dotnet test VacancyRadar.slnx` (Docker Desktop must be running: integration tests start PostgreSQL and Flyway in Testcontainers)
-- Run Api: `dotnet run --project src/VacancyRadar.Api` (http://localhost:5256; needs the connection string once, like Collector: `dotnet user-secrets set "ConnectionStrings:VacancyRadar" "..." --project src/VacancyRadar.Api`)
+- Run Api: `dotnet run --project src/VacancyRadar.Api` (http://localhost:5256, Swagger UI at `/swagger` in Development; needs the connection string once, like Collector: `dotnet user-secrets set "ConnectionStrings:VacancyRadar" "..." --project src/VacancyRadar.Api`)
 - Run Collector: `dotnet run --project src/VacancyRadar.Collector` (in Development the first run waits 30 minutes; set `Collector__RunOnStartup=true` to run at once; needs the connection string once: `dotnet user-secrets set "ConnectionStrings:VacancyRadar" "Host=localhost;Port=5432;Database=vacancyradar;Username=vacancyradar;Password=<from .env>" --project src/VacancyRadar.Collector`)
 - Infrastructure (PostgreSQL): copy `.env.example` to `.env` once, then `docker compose up -d`; stop with `docker compose down` (data stays in the `postgres-data` volume)
 - Migrations: `docker compose up -d` applies new ones automatically; status `docker compose run --rm flyway info`; apply manually `docker compose run --rm flyway migrate`
