@@ -2,7 +2,7 @@ using VacancyRadar.Core.Vacancies;
 
 namespace VacancyRadar.Core.Scoring;
 
-/// <summary>Checks the work format and the city of a vacancy against a filter (TZ §7).</summary>
+/// <summary>Checks the requirements of a filter and of a vacancy against each other (TZ §7).</summary>
 internal static class RequirementChecker
 {
     public static IReadOnlyList<RequirementCheck> Check(Vacancy vacancy, VacancyFilter filter)
@@ -19,6 +19,16 @@ internal static class RequirementChecker
         if (!string.IsNullOrWhiteSpace(filter.City) && CityMatters(filter.WorkFormat, formats))
         {
             checks.Add(CheckCity(text, filter.City.Trim()));
+        }
+
+        if (filter.EnglishLevel is { } level)
+        {
+            checks.Add(CompareLevel(Requirement.English, EnglishLevelDetector.Detect(text), level));
+        }
+
+        if (filter.ExperienceYears is { } years)
+        {
+            checks.Add(CompareLevel(Requirement.Experience, ExperienceDetector.Detect(text), years));
         }
 
         return checks;
@@ -57,5 +67,18 @@ internal static class RequirementChecker
 
         var result = values.Contains(wanted) ? RequirementResult.Met : RequirementResult.Violated;
         return new RequirementCheck(requirement, result, string.Join(", ", values));
+    }
+
+    // Asking for more than the user has does not reject: such requirements are often negotiable.
+    private static RequirementCheck CompareLevel<T>(Requirement requirement, T? asked, T has)
+        where T : struct, IComparable
+    {
+        if (asked is not { } level)
+        {
+            return new RequirementCheck(requirement, RequirementResult.Unknown, Found: null);
+        }
+
+        var result = level.CompareTo(has) <= 0 ? RequirementResult.Met : RequirementResult.AsksForMore;
+        return new RequirementCheck(requirement, result, level.ToString());
     }
 }

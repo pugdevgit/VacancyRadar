@@ -143,6 +143,8 @@ EF Core is used for regular operations, Dapper for search and reports.
 - Work format and city are requirements, not points. A vacancy that names another format or another city does not pass, whatever its score. If the vacancy offers several formats or cities, one suitable is enough; remote and office offered together also count as hybrid.
 - The city does not matter to a user who looks for remote work, nor when any format suits the user and the vacancy offers remote work.
 - English level and experience are only flagged: a mismatch does not reject the vacancy, because these requirements are often negotiable and harder to recognize.
+- Experience is the number of years that the text asks for, not any number of years: the age of the company does not count. From "7 to 10 years" the lower number is taken; if several requirements are named, the largest.
+- An English level (A1–C2) counts only next to the word "English". Level names are converted: Intermediate is B1, Upper-Intermediate B2, Advanced and Fluent C1; from "B1/B2" the lower one is taken. "Good English" names no level, so the value is unknown.
 - If a value cannot be determined, the vacancy is not discarded but flagged.
 - Reasons are stored for every score, so it is clear why a vacancy passed or failed.
 

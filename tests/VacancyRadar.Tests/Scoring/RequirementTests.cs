@@ -65,6 +65,32 @@ public sealed class RequirementTests
         Assert.Equal(passed, score.Passed);
     }
 
+    [Theory]
+    [InlineData("English: B1", RequirementResult.Met, "B1")]
+    [InlineData("English: B2", RequirementResult.Met, "B2")]
+    [InlineData("English: C1", RequirementResult.AsksForMore, "C1")]
+    [InlineData("Good English", RequirementResult.Unknown, null)]
+    public void English_is_flagged_but_never_rejects(string description, RequirementResult result, string? found)
+    {
+        var score = Score(description, AnyVacancy with { EnglishLevel = EnglishLevel.B2 });
+
+        Assert.Equal([new RequirementCheck(Requirement.English, result, found)], score.Requirements);
+        Assert.True(score.Passed);
+    }
+
+    [Theory]
+    [InlineData("2 years of experience", RequirementResult.Met, "2")]
+    [InlineData("3 years of experience", RequirementResult.Met, "3")]
+    [InlineData("5 years of experience", RequirementResult.AsksForMore, "5")]
+    [InlineData("No years here", RequirementResult.Unknown, null)]
+    public void Experience_is_flagged_but_never_rejects(string description, RequirementResult result, string? found)
+    {
+        var score = Score(description, AnyVacancy with { ExperienceYears = 3 });
+
+        Assert.Equal([new RequirementCheck(Requirement.Experience, result, found)], score.Requirements);
+        Assert.True(score.Passed);
+    }
+
     [Fact]
     public void Requirements_do_not_change_the_points()
     {

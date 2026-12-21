@@ -15,13 +15,15 @@ public sealed record VacancyScore(
 public sealed record ScoreReason(string Word, int Points);
 
 /// <summary>How a vacancy fits one requirement of the filter.</summary>
-/// <param name="Found">What the vacancy says, for example "Hybrid, Office"; null if it says nothing.</param>
+/// <param name="Found">What the vacancy says, for example "Hybrid, Office", "B2" or "5" years; null if it says nothing.</param>
 public sealed record RequirementCheck(Requirement Requirement, RequirementResult Result, string? Found);
 
 public enum Requirement
 {
     WorkFormat,
     City,
+    English,
+    Experience,
 }
 
 public enum RequirementResult
@@ -30,6 +32,9 @@ public enum RequirementResult
 
     /// <summary>The vacancy names something else, so it is rejected.</summary>
     Violated,
+
+    /// <summary>The vacancy asks for more than the user has; it is kept and flagged.</summary>
+    AsksForMore,
 
     /// <summary>The vacancy does not say, so it is kept and flagged.</summary>
     Unknown,
