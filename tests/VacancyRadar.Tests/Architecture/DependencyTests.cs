@@ -27,7 +27,9 @@ public class DependencyTests
                 "Dapper",
                 "Microsoft.AspNetCore",
                 "System.Net.Http",
-                "AngleSharp")
+                "AngleSharp",
+                "MailKit",
+                "MimeKit")
             .GetResult();
 
         AssertSuccessful(result);

@@ -22,7 +22,7 @@ Statuses: ⬜ not started · 🟨 in progress · ✅ done
 | R08 | High-load backend | one million records and k6 tests | 5 | ⬜ | |
 | R09 | Performance and code optimization | before/after report | 5 | ⬜ | |
 | R10 | Security | secrets, HTML sanitization, OIDC, data isolation, rate limiting | 0–4 | 🟨 | secrets only in `.env` (ignored), [.env.example](.env.example) committed, PostgreSQL bound to localhost in [docker-compose.yml](docker-compose.yml); Dependabot ([dependabot.yml](.github/dependabot.yml)), secret scanning with push protection and the `Protect main` ruleset on GitHub; HTML to plain text in [HtmlToText.cs](src/VacancyRadar.Infrastructure/Html/HtmlToText.cs), XML with DTD prohibited in [SafeXml.cs](src/VacancyRadar.Infrastructure/Rss/SafeXml.cs) (tests: [HtmlToTextTests.cs](tests/VacancyRadar.Tests/Html/HtmlToTextTests.cs), XXE cases in [DjinniFeedParserTests.cs](tests/VacancyRadar.Tests/Sources/Djinni/DjinniFeedParserTests.cs)); OIDC, data isolation and rate limiting pending |
-| R11 | Docker | Dockerfile and one-command startup | 0, 2 | 🟨 | PostgreSQL in [docker-compose.yml](docker-compose.yml); Dockerfiles for services pending (stage 2) |
+| R11 | Docker | Dockerfile and one-command startup | 0, 2 | 🟨 | PostgreSQL and Mailpit in [docker-compose.yml](docker-compose.yml); Dockerfiles for services pending (stage 2) |
 | R12 | Kubernetes | manifests that work in k3d and k3s | 6 | ⬜ | |
 | R13 | Cloud environment | a deployed instance on a server | 6 | ⬜ | |
 | R14 | KISS | "Intentional simplifications" section in the README | 2–6 | ⬜ | |

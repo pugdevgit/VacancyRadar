@@ -8,6 +8,10 @@ public sealed class MatchEntity
 {
     public long TenantId { get; init; }
     public long VacancyId { get; init; }
+    public int Score { get; init; }
+    public bool Passed { get; init; }
+    public required string Reasons { get; init; }
+    public required string Requirements { get; init; }
     public DateTimeOffset FilterUpdatedAt { get; init; }
     public DateTimeOffset? NotifiedAt { get; init; }
 }

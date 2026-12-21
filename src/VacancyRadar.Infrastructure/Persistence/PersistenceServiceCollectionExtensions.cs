@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using VacancyRadar.Core.Applications;
+using VacancyRadar.Core.Notifications;
 using VacancyRadar.Core.Scoring;
 using VacancyRadar.Core.Tenants;
 using VacancyRadar.Core.Vacancies;
@@ -31,6 +32,7 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<ITenantRepository, TenantRepository>();
         services.AddScoped<IFilterRepository, FilterRepository>();
         services.AddScoped<IMatchRepository, MatchRepository>();
+        services.AddScoped<INotificationRepository, NotificationRepository>();
         services.AddScoped<IApplicationRepository, ApplicationRepository>();
         return services;
     }

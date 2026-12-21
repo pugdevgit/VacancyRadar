@@ -3,7 +3,7 @@ using Microsoft.Extensions.Options;
 namespace VacancyRadar.Collector;
 
 /// <summary>
-/// Runs <see cref="VacancyCollector"/>, then <see cref="VacancyMatcher"/>: right after startup
+/// Runs <see cref="VacancyCollector"/>, <see cref="VacancyMatcher"/> and <see cref="VacancyNotifier"/>: right after startup
 /// (unless <see cref="CollectorOptions.RunOnStartup"/> is off) and on every tick of a <see cref="PeriodicTimer"/>.
 /// The loop awaits each run, so runs never overlap: a tick that comes during a long run is not queued twice.
 /// </summary>
@@ -50,6 +50,7 @@ public sealed class CollectorWorker(
             await scope.ServiceProvider.GetRequiredService<VacancyCollector>().RunAsync(ct);
             // Also when nothing new was collected: the filter may have changed since the last run.
             await scope.ServiceProvider.GetRequiredService<VacancyMatcher>().RunAsync(ct);
+            await scope.ServiceProvider.GetRequiredService<VacancyNotifier>().RunAsync(ct);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {

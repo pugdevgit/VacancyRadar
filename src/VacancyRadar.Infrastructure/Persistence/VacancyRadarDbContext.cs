@@ -10,6 +10,8 @@ public sealed class VacancyRadarDbContext(DbContextOptions<VacancyRadarDbContext
 {
     public DbSet<VacancyEntity> Vacancies => Set<VacancyEntity>();
 
+    public DbSet<TenantEntity> Tenants => Set<TenantEntity>();
+
     public DbSet<FilterEntity> Filters => Set<FilterEntity>();
 
     public DbSet<MatchEntity> Matches => Set<MatchEntity>();

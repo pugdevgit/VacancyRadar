@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using Npgsql;
 using VacancyRadar.Collector;
 using VacancyRadar.Core.Scoring;
@@ -232,7 +231,7 @@ public sealed class VacancyMatcherTests(PostgresFixture database) : IAsyncLifeti
 
     private Task<MatchingSummary> RunAsync(int maxAgeDays = 7) =>
         new VacancyMatcher(
-            new FilterRepository(_db), new MatchRepository(_db), new FixedOptions(maxAgeDays), new FixedClock(),
+            new FilterRepository(_db), new MatchRepository(_db), new FixedMatchingOptions(maxAgeDays), new FixedClock(),
             NullLogger<VacancyMatcher>.Instance).RunAsync(Ct);
 
     private Task AddVacanciesAsync(params Vacancy[] vacancies) => new VacancyRepository(_db).AddNewAsync(vacancies, Ct);
@@ -285,12 +284,5 @@ public sealed class VacancyMatcherTests(PostgresFixture database) : IAsyncLifeti
     private sealed class FixedClock : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => Now;
-    }
-
-    private sealed class FixedOptions(int maxAgeDays) : IOptionsSnapshot<MatchingOptions>
-    {
-        public MatchingOptions Value { get; } = new() { MaxVacancyAgeDays = maxAgeDays };
-
-        public MatchingOptions Get(string? name) => Value;
     }
 }

@@ -46,5 +46,16 @@ services:
       FLYWAY_CLEAN_DISABLED: "true"
       REDGATE_DISABLE_TELEMETRY: "true"
 
+  # Catches all emails during development: nothing is delivered, messages are shown at http://localhost:8025.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    restart: unless-stopped
+    environment:
+      MP_DISABLE_VERSION_CHECK: "true"
+    ports:
+      # Bound to localhost only: emails contain personal data.
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
 volumes:
   postgres-data:

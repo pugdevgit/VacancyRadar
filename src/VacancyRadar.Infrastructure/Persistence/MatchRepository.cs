@@ -1,5 +1,3 @@
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using VacancyRadar.Core.Scoring;
 using VacancyRadar.Core.Vacancies;
@@ -9,12 +7,6 @@ namespace VacancyRadar.Infrastructure.Persistence;
 /// <summary>Stores scores in PostgreSQL.</summary>
 public sealed class MatchRepository(VacancyRadarDbContext db) : IMatchRepository
 {
-    // Names instead of numbers for enums, so the stored JSON is readable and survives reordering.
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
-    {
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
-    };
-
     public async Task<IReadOnlyList<StoredVacancy>> GetVacanciesToScoreAsync(
         StoredFilter filter, DateTimeOffset publishedSince, int limit, CancellationToken ct)
     {
@@ -44,8 +36,8 @@ public sealed class MatchRepository(VacancyRadarDbContext db) : IMatchRepository
         var vacancyIds = matches.Select(m => m.VacancyId).ToArray();
         var points = matches.Select(m => m.Score.Points).ToArray();
         var passed = matches.Select(m => m.Score.Passed).ToArray();
-        var reasons = matches.Select(m => JsonSerializer.Serialize(m.Score.Reasons, Json)).ToArray();
-        var requirements = matches.Select(m => JsonSerializer.Serialize(m.Score.Requirements, Json)).ToArray();
+        var reasons = matches.Select(m => MatchJson.Write(m.Score.Reasons)).ToArray();
+        var requirements = matches.Select(m => MatchJson.Write(m.Score.Requirements)).ToArray();
 
         await db.Database.ExecuteSqlAsync(
             $"""

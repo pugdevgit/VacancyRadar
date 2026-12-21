@@ -16,6 +16,10 @@ internal sealed class MatchEntityConfiguration : IEntityTypeConfiguration<MatchE
 
         builder.Property(m => m.TenantId).HasColumnName("tenant_id");
         builder.Property(m => m.VacancyId).HasColumnName("vacancy_id");
+        builder.Property(m => m.Score).HasColumnName("score");
+        builder.Property(m => m.Passed).HasColumnName("passed");
+        builder.Property(m => m.Reasons).HasColumnName("reasons").HasColumnType("jsonb");
+        builder.Property(m => m.Requirements).HasColumnName("requirements").HasColumnType("jsonb");
         builder.Property(m => m.FilterUpdatedAt).HasColumnName("filter_updated_at");
         builder.Property(m => m.NotifiedAt).HasColumnName("notified_at");
     }

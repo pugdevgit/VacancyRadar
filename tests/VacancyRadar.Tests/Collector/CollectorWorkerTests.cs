@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using VacancyRadar.Collector;
+using VacancyRadar.Core.Notifications;
 using VacancyRadar.Core.Scoring;
 using VacancyRadar.Core.Vacancies;
 
@@ -74,17 +75,38 @@ public class CollectorWorkerTests
         Assert.Equal(1, fetchesBeforeScoring);
     }
 
-    private static ServiceProvider BuildProvider(CountingSource source, RecordingFilters? filters = null)
+    [Fact]
+    public async Task Emails_are_sent_after_vacancies_are_scored()
     {
+        var source = new CountingSource();
+        var filters = new RecordingFilters(source);
+        var notifications = new RecordingNotifications(filters);
+        using var provider = BuildProvider(source, filters, notifications);
+        using var worker = CreateWorker(provider, runOnStartup: true);
+
+        await worker.StartAsync(Ct);
+        var scoredBeforeSending = await notifications.ScoredBeforeSending.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        await worker.StopAsync(Ct);
+
+        Assert.True(scoredBeforeSending);
+    }
+
+    private static ServiceProvider BuildProvider(
+        CountingSource source, RecordingFilters? filters = null, RecordingNotifications? notifications = null)
+    {
+        filters ??= new RecordingFilters(source);
         var services = new ServiceCollection().AddLogging();
         services.AddSingleton<IVacancySource>(source);
         services.AddSingleton<IVacancyRepository, NoOpRepository>();
         services.AddScoped<VacancyCollector>();
-        services.AddSingleton<IFilterRepository>(filters ?? new RecordingFilters(source));
+        services.AddSingleton<IFilterRepository>(filters);
         services.AddSingleton<IMatchRepository, NoOpMatches>();
         services.AddSingleton(TimeProvider.System);
         services.AddOptions<MatchingOptions>();
         services.AddScoped<VacancyMatcher>();
+        services.AddSingleton<INotificationRepository>(notifications ?? new RecordingNotifications(filters));
+        services.AddSingleton<IEmailSender, NoOpSender>();
+        services.AddScoped<VacancyNotifier>();
         return services.BuildServiceProvider();
     }
 
@@ -141,5 +163,26 @@ public class CollectorWorkerTests
 
         public Task SaveAsync(StoredFilter filter, IReadOnlyList<VacancyMatch> matches, CancellationToken ct) =>
             Task.CompletedTask;
+    }
+
+    /// <summary>Has nothing to send; asking for it is the first step of sending.</summary>
+    private sealed class RecordingNotifications(RecordingFilters filters) : INotificationRepository
+    {
+        private readonly TaskCompletionSource<bool> _sending = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<bool> ScoredBeforeSending => _sending.Task;
+
+        public Task<IReadOnlyList<UnsentVacancies>> GetUnsentAsync(DateTimeOffset publishedSince, CancellationToken ct)
+        {
+            _sending.TrySetResult(filters.FetchesBeforeScoring.IsCompleted);
+            return Task.FromResult<IReadOnlyList<UnsentVacancies>>([]);
+        }
+
+        public Task MarkAsSentAsync(long tenantId, IReadOnlyList<long> vacancyIds, CancellationToken ct) => Task.CompletedTask;
+    }
+
+    private sealed class NoOpSender : IEmailSender
+    {
+        public Task SendAsync(EmailMessage message, CancellationToken ct) => Task.CompletedTask;
     }
 }

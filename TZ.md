@@ -22,6 +22,7 @@ it collects vacancies on its own, selects suitable ones and sends them by email.
 - Windows, JetBrains Rider, Docker Desktop (WSL2).
 - .NET 10 (LTS), C#.
 - PostgreSQL, later RabbitMQ and Keycloak — in Docker.
+- Emails during development and in tests go to Mailpit, an SMTP server in Docker that delivers nothing and shows every message at `http://localhost:8025`.
 - During development, Collector and Api run from Rider; infrastructure runs in Docker.
 - For demos and permanent operation, everything starts with `docker compose up -d`.
 - Package and image versions are pinned (`Directory.Packages.props`, image tags).
@@ -150,6 +151,12 @@ EF Core is used for regular operations, Dapper for search and reports.
 - Vacancies are scored after every collection run: those without a score, and those scored with an older version of the filter. A vacancy that was already sent by email is never scored again.
 - Only vacancies published within the last 7 days are scored (`Matching:MaxVacancyAgeDays`, read again on every run). After a filter change this keeps old vacancies out of the email and limits the work.
 
+### Emails
+- After every scoring run each user gets at most one email with all suitable vacancies that were not sent yet, the highest score first. If there are none, no email is sent.
+- For each vacancy the email shows the title, link, company, location and salary (if the source gives them), the points with their reasons, and flags: what the vacancy asks for beyond the filter and what it does not say.
+- Vacancies are marked as sent after the mail server has accepted the email. If sending fails, they go out with the next run. If the program stops between the two steps, the email is repeated: a rare repeat is better than a lost vacancy.
+- Emails are sent via SMTP (MailKit). The server, sender and credentials are settings (`Smtp`); a password is allowed only over an encrypted connection.
+
 ## 8. API
 
 | Method | Purpose | Stage |
@@ -190,7 +197,7 @@ Read endpoints query `DbContext` directly with a projection to the response (no 
 - Built-in `ILogger` (Microsoft.Extensions.Logging), structured messages with parameters, no string concatenation.
 - In Docker, logs go to the console as JSON; during development, as plain text. The format is chosen by configuration (`Logging:Console:FormatterName`): JSON in `appsettings.json` (Production, the default in Docker), plain text in `appsettings.Development.json`.
 - Analyzer CA2254 is a warning (and therefore a build error): a log message template must be a constant.
-- Logs never contain passwords, email addresses or full vacancy texts.
+- Logs never contain passwords, email addresses or full vacancy texts. Mail server errors may quote the address, so only the failed step and the status code are logged.
 
 ### Concurrency
 - Processing via `Channels` with a bounded number of workers.
@@ -210,6 +217,7 @@ Read endpoints query `DbContext` directly with a projection to the response (no 
 - Architecture: `NetArchTest.Rules` checks that `Core` does not reference Infrastructure, Api, EF Core or Npgsql.
 - Concurrent writes: several threads save the same vacancy at the same time; one row remains in the database.
 - Integration: PostgreSQL in Testcontainers with the same migrations, applied by the same Flyway image as in Docker Compose. Api endpoints are tested through `WebApplicationFactory` (Microsoft.AspNetCore.Mvc.Testing) against that database.
+- Emails: the real SMTP code sends to Mailpit in Testcontainers, the same image as in Docker Compose.
 - Test feeds in the repository are fictional. Copies of real feeds are kept only locally, in a folder listed in `.gitignore`.
 
 ## 11. Out of scope

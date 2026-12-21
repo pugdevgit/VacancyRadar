@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using VacancyRadar.Collector;
 using VacancyRadar.Core.Vacancies;
+using VacancyRadar.Infrastructure.Email;
 using VacancyRadar.Tests.Support;
 
 namespace VacancyRadar.Tests.Collector;
@@ -73,6 +74,52 @@ public class CollectorConfigurationTests
         Assert.Equal(7, options!.MaxVacancyAgeDays);
     }
 
+    [Theory]
+    [InlineData("Smtp:Host", "")]
+    [InlineData("Smtp:Port", "0")]
+    [InlineData("Smtp:From", "")]
+    [InlineData("Smtp:From", "VacancyRadar <a@example.com>")]
+    [InlineData("Smtp:UserName", "user")]
+    [InlineData("Smtp:Password", "secret")]
+    public void Wrong_mail_setting_is_rejected(string key, string value)
+    {
+        using var provider = Build(interval: null, extra: new() { [key] = value });
+
+        var error = Assert.Throws<OptionsValidationException>(
+            () => provider.GetRequiredService<IOptions<SmtpOptions>>().Value);
+        Assert.Contains(key, error.Message);
+        Assert.DoesNotContain("secret", error.Message);
+    }
+
+    [Theory]
+    [InlineData("None", false)]
+    [InlineData("StartTls", true)]
+    [InlineData("Tls", true)]
+    [InlineData(null, true)] // not set: encrypted by default
+    public void Password_is_allowed_only_with_encryption(string? security, bool allowed)
+    {
+        var extra = new Dictionary<string, string?> { ["Smtp:UserName"] = "user", ["Smtp:Password"] = "secret" };
+        if (security is not null)
+        {
+            extra["Smtp:Security"] = security;
+        }
+
+        using var provider = Build(interval: null, extra: extra);
+
+        var error = Record.Exception(() => provider.GetRequiredService<IOptions<SmtpOptions>>().Value);
+
+        Assert.Equal(allowed, error is null);
+    }
+
+    [Fact]
+    public void Development_sends_emails_to_mailpit_on_this_computer()
+    {
+        var options = ServiceConfiguration.Load("VacancyRadar.Collector", "Development")
+            .GetSection(SmtpOptions.SectionName).Get<SmtpOptions>();
+
+        Assert.Equal(("localhost", 1025), (options!.Host, options.Port));
+    }
+
     [Fact]
     public void Everything_the_worker_needs_is_registered()
     {
@@ -81,6 +128,7 @@ public class CollectorConfigurationTests
 
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<VacancyCollector>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<VacancyMatcher>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<VacancyNotifier>());
         Assert.NotEmpty(scope.ServiceProvider.GetServices<IVacancySource>());
         Assert.Contains(provider.GetServices<IHostedService>(), s => s is CollectorWorker);
     }
@@ -114,12 +162,14 @@ public class CollectorConfigurationTests
         return scope.ServiceProvider.GetRequiredService<IOptionsSnapshot<MatchingOptions>>().Value.MaxVacancyAgeDays;
     }
 
-    private static ServiceProvider Build(string? interval, string? maxVacancyAgeDays = null)
+    private static ServiceProvider Build(string? interval, string? maxVacancyAgeDays = null, Dictionary<string, string?>? extra = null)
     {
         var settings = new Dictionary<string, string?>
         {
             ["ConnectionStrings:VacancyRadar"] = DummyConnectionString,
             ["Sources:Djinni:FeedUrl"] = "https://djinni.co/jobs/rss/?primary_keyword=.NET",
+            ["Smtp:Host"] = "localhost",
+            ["Smtp:From"] = "vacancyradar@example.com",
         };
         if (interval is not null)
         {
@@ -129,6 +179,11 @@ public class CollectorConfigurationTests
         if (maxVacancyAgeDays is not null)
         {
             settings["Matching:MaxVacancyAgeDays"] = maxVacancyAgeDays;
+        }
+
+        foreach (var (key, value) in extra ?? [])
+        {
+            settings[key] = value;
         }
 
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
