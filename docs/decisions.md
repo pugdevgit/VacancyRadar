@@ -26,6 +26,7 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 | D18 | [Endpoint tests on a real PostgreSQL with the same migrations](#d18-endpoint-tests-on-a-real-postgresql-with-the-same-migrations) | 2026-12-19 |
 | D19 | [OpenAPI from the built-in generator, shown in Swagger UI](#d19-openapi-from-the-built-in-generator-shown-in-swagger-ui) | 2026-12-21 |
 | D20 | [User data: one filter with jsonb words, composite keys](#d20-user-data-one-filter-with-jsonb-words-composite-keys) | 2026-12-21 |
+| D21 | [Scoring as a pure function with its own word search](#d21-scoring-as-a-pure-function-with-its-own-word-search) | 2026-12-21 |
 
 ## D01. .NET 10 LTS with central build settings
 - **Decision.** .NET 10 (LTS), SDK pinned in `global.json` with `rollForward: latestPatch`. Nullable reference types, latest analyzers and `TreatWarningsAsErrors` for every project in [Directory.Build.props](../Directory.Build.props). Package versions in one place with Central Package Management ([Directory.Packages.props](../Directory.Packages.props)).
@@ -126,3 +127,8 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 - **Decision.** Three migrations, one per topic: users with filters, scores, applications. A user has one filter (`tenant_id` is its primary key); keywords and stop words are `jsonb` objects "word → points", checked by the database to hold only positive numbers. `matches` and `applications` use the pair (`tenant_id`, `vacancy_id`) as the primary key. Deleting a user deletes their data; deleting a vacancy deletes its scores but is refused while an application exists.
 - **Alternatives.** A table of words with a row per weight; several filters per user; surrogate ids with a separate unique constraint; one migration for all four tables.
 - **Why.** A filter is always read and saved as a whole (`PUT /filters`), and no query searches by a single word, so a separate table would only add joins. The composite key makes a second score or a repeated email for the same vacancy impossible without extra code. Scores can be calculated again, notes of the user cannot, hence the different delete rules. No indexes beyond the keys: they are added in stage 5, where they can be measured.
+
+## D21. Scoring as a pure function with its own word search
+- **Decision.** [VacancyScorer.cs](../src/VacancyRadar.Core/Scoring/VacancyScorer.cs) takes a vacancy and a filter and returns points, "passed" and the found words with their points. A word counts once, the title weighs the same as the description. [WordSearch.cs](../src/VacancyRadar.Core/Scoring/WordSearch.cs) finds whole words by checking the neighbouring characters.
+- **Alternatives.** A plain substring search (`Java` is found in `JavaScript`); a regular expression with `\b` (sees no boundary after `C#` or before `.NET`); PostgreSQL full-text search (its parser drops the `#` of `C#`, and scoring would need a database).
+- **Why.** Scoring has no database, clock or network, so it is tested in milliseconds and can later move to a separate service unchanged. Counting a word once keeps long texts from winning by length. The reasons explain every score to the user. Known limits: word forms are not recognized, and `C` is also found in `Objective-C`.

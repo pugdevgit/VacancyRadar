@@ -136,7 +136,9 @@ EF Core is used for regular operations, Dapper for search and reports.
 
 ## 7. Vacancy scoring
 
-- Keywords add points, stop words subtract them.
+- Keywords add points, stop words subtract them. Points are whole numbers; the score is their sum. A vacancy passes when its score is not below the threshold of the filter.
+- A word is searched for in the title and the description, ignoring case, and counts once, no matter how often it occurs. The title has no extra weight for now.
+- Only whole words count: `Java` is not found in `JavaScript`, nor `C` in `C#` or `C++`, while `.NET` is found in `ASP.NET`. Word forms are not recognized.
 - Work format, city, English level and experience are extracted from the text (for DOU, also from the title).
 - If a value cannot be determined, the vacancy is not discarded but flagged.
 - Reasons are stored for every score, so it is clear why a vacancy passed or failed.
