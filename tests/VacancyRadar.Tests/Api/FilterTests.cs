@@ -14,7 +14,7 @@ public sealed class FilterTests(PostgresFixture database) : IAsyncLifetime
     private const string FullFilter =
         """
         {
-          "threshold": 20,
+          "threshold": 15,
           "keywords": { "C#": 10, ".NET": 5 },
           "stopWords": { "PHP": 20 },
           "workFormat": "remote",
@@ -49,7 +49,7 @@ public sealed class FilterTests(PostgresFixture database) : IAsyncLifetime
         var filter = await GetFilterAsync();
         Assert.Equal(new Dictionary<string, int> { ["C#"] = 10, [".NET"] = 5 }, filter.Keywords);
         Assert.Equal(new Dictionary<string, int> { ["PHP"] = 20 }, filter.StopWords);
-        Assert.Equal(20, filter.Threshold);
+        Assert.Equal(15, filter.Threshold);
         Assert.Equal("remote", filter.WorkFormat);
         Assert.Equal("Київ", filter.City);
         Assert.Equal("B2", filter.EnglishLevel);
@@ -62,10 +62,10 @@ public sealed class FilterTests(PostgresFixture database) : IAsyncLifetime
         await PutAsync(FullFilter);
         var first = await GetFilterAsync();
 
-        await PutAsync("""{ "threshold": 5, "keywords": { "Go": 1 } }""");
+        await PutAsync("""{ "threshold": 5, "keywords": { "Go": 5 } }""");
 
         var second = await GetFilterAsync();
-        Assert.Equal(new Dictionary<string, int> { ["Go"] = 1 }, second.Keywords);
+        Assert.Equal(new Dictionary<string, int> { ["Go"] = 5 }, second.Keywords);
         Assert.Empty(second.StopWords);
         Assert.Equal(5, second.Threshold);
         Assert.Null(second.WorkFormat);
@@ -88,16 +88,16 @@ public sealed class FilterTests(PostgresFixture database) : IAsyncLifetime
     [Theory]
     [InlineData("""{ "keywords": { "C#": 10 } }""", "threshold")]
     [InlineData("""{ "threshold": 1, "keywords": { "C#": 0 } }""", "keywords")]
-    [InlineData("""{ "threshold": 1, "stopWords": { "PHP": -5 } }""", "stopWords")]
+    [InlineData("""{ "threshold": 0, "stopWords": { "PHP": -5 } }""", "stopWords")]
     [InlineData("""{ "threshold": 1, "keywords": { "C#": 1001 } }""", "keywords")]
     [InlineData("""{ "threshold": 1, "keywords": { " ": 5 } }""", "keywords")]
     [InlineData("""{ "threshold": 1, "keywords": { "C\u0000": 5 } }""", "keywords")]
     [InlineData("""{ "threshold": 1, "keywords": { "C#": 5, "c# ": 5 } }""", "keywords")]
-    [InlineData("""{ "threshold": 1, "workFormat": "moon" }""", "workFormat")]
-    [InlineData("""{ "threshold": 1, "workFormat": "0" }""", "workFormat")]
-    [InlineData("""{ "threshold": 1, "englishLevel": "B3" }""", "englishLevel")]
-    [InlineData("""{ "threshold": 1, "city": " " }""", "city")]
-    [InlineData("""{ "threshold": 1, "experienceYears": -1 }""", "experienceYears")]
+    [InlineData("""{ "threshold": 0, "workFormat": "moon" }""", "workFormat")]
+    [InlineData("""{ "threshold": 0, "workFormat": "0" }""", "workFormat")]
+    [InlineData("""{ "threshold": 0, "englishLevel": "B3" }""", "englishLevel")]
+    [InlineData("""{ "threshold": 0, "city": " " }""", "city")]
+    [InlineData("""{ "threshold": 0, "experienceYears": -1 }""", "experienceYears")]
     public async Task Invalid_filter_returns_400_that_names_the_field(string json, string field)
     {
         var response = await PutAsync(json);
@@ -106,6 +106,21 @@ public sealed class FilterTests(PostgresFixture database) : IAsyncLifetime
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
         var error = Assert.Single(problem.GetProperty("errors").EnumerateArray());
         Assert.Equal(field, error.GetProperty("name").GetString());
+        await AssertNothingSavedAsync();
+    }
+
+    [Theory]
+    [InlineData("""{ "threshold": 7, "keywords": { "C#": 2, ".NET": 2, "PostgreSQL": 2 } }""", 6)]
+    [InlineData("""{ "threshold": 1 }""", 0)]
+    public async Task Threshold_that_no_vacancy_can_reach_returns_400(string json, int maxScore)
+    {
+        var response = await PutAsync(json);
+
+        AssertProblem(response, HttpStatusCode.BadRequest);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        var error = Assert.Single(problem.GetProperty("errors").EnumerateArray());
+        Assert.Equal("threshold", error.GetProperty("name").GetString());
+        Assert.Contains($"only {maxScore} points", error.GetProperty("reason").GetString());
         await AssertNothingSavedAsync();
     }
 

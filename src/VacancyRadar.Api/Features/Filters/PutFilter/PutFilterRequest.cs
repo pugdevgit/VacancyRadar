@@ -3,7 +3,7 @@ using VacancyRadar.Core.Scoring;
 namespace VacancyRadar.Api.Features.Filters.PutFilter;
 
 /// <summary>The whole filter: fields that are left out are reset, not kept.</summary>
-/// <param name="Threshold">The lowest score that still passes. Required.</param>
+/// <param name="Threshold">The lowest score that still passes, at most the sum of the keyword points. Required.</param>
 /// <param name="Keywords">Word and the points it adds to the score of a vacancy, for example "C#": 10.</param>
 /// <param name="StopWords">Word and the points it subtracts from the score, given as positive numbers.</param>
 /// <param name="WorkFormat">remote, hybrid or office; any format when not set.</param>
