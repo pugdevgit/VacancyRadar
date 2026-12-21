@@ -1,8 +1,8 @@
 using VacancyRadar.Core.Vacancies;
 
-namespace VacancyRadar.Tests.Api;
+namespace VacancyRadar.Tests.Support;
 
-/// <summary>Fictional vacancies for Api tests; only the fields a test cares about are set by the caller.</summary>
+/// <summary>Fictional vacancies for tests; only the fields a test cares about are set by the caller.</summary>
 internal static class TestVacancies
 {
     public static readonly DateTimeOffset BaseTime = new(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);

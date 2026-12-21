@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using VacancyRadar.Api.Features.Vacancies.ListVacancies;
+using VacancyRadar.Tests.Support;
 using VacancyRadar.Tests.Support.Database;
 using static VacancyRadar.Tests.Api.ApiResponses;
 
