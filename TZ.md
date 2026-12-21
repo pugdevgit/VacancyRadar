@@ -123,12 +123,14 @@ The same vacancy published on two sites is stored as two rows; cross-source dupl
 | Table | Main fields | Stage |
 |---|---|---|
 | `vacancies` | id, source, external_id, url, title, company?, location?, salary?, description, published_at, collected_at; unique(source, external_id) | 1 |
-| `tenants` | id, email | 2 |
-| `filters` | tenant_id, weighted keywords, stop words, work format, city, English level, experience, threshold | 2 |
-| `matches` | tenant_id, vacancy_id, score, reasons, notified_at | 2 |
-| `applications` | tenant_id, vacancy_id, status, note, date | 2 |
+| `tenants` | id, email (unique, case-insensitive) | 2 |
+| `filters` | tenant_id (one filter per user), keywords and stop words (`jsonb`: word → points), work format?, city?, English level?, experience?, threshold | 2 |
+| `matches` | tenant_id, vacancy_id, score, reasons (`jsonb`), scored_at, notified_at?; one row per user and vacancy | 2 |
+| `applications` | tenant_id, vacancy_id, status (`saved`, `applied`, `interview`, `offer`, `rejected`), note?, created_at, updated_at; one row per user and vacancy | 2 |
 
 Vacancies are shared by everyone; filters, scores and applications belong to a user (`tenant_id`).
+Deleting a user deletes their filter, scores and applications, but not vacancies. A vacancy with an application cannot be deleted.
+An empty optional field of a filter means "any". An empty `notified_at` means the email has not been sent yet.
 The schema changes only through Flyway migrations. EF Core does not create or alter tables.
 EF Core is used for regular operations, Dapper for search and reports.
 

@@ -36,12 +36,13 @@ public sealed class PostgresFixture : IAsyncLifetime
         await MigrateAsync();
     }
 
-    /// <summary>Removes all vacancies, so every test starts from an empty table and fixed ids.</summary>
+    /// <summary>Empties all tables, so every test starts without data and with fixed ids.</summary>
     public async Task ResetAsync()
     {
         await using var connection = new NpgsqlConnection(ConnectionString);
         await connection.OpenAsync();
-        await using var command = new NpgsqlCommand("TRUNCATE vacancies RESTART IDENTITY", connection);
+        // CASCADE also empties filters, matches and applications, which reference these tables.
+        await using var command = new NpgsqlCommand("TRUNCATE vacancies, tenants RESTART IDENTITY CASCADE", connection);
         await command.ExecuteNonQueryAsync();
     }
 

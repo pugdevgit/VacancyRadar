@@ -28,7 +28,7 @@ Statuses: ⬜ not started · 🟨 in progress · ✅ done
 | R14 | KISS | "Intentional simplifications" section in the README | 2–6 | ⬜ | |
 | R15 | Clean Architecture | `Core` without external dependencies, architecture test (NetArchTest) | 0–2 | ✅ | [VacancyRadar.Core.csproj](src/VacancyRadar.Core/VacancyRadar.Core.csproj) has no references; [DependencyTests.cs](tests/VacancyRadar.Tests/Architecture/DependencyTests.cs) |
 | R16 | Feature slicing | `Api/Features`, each feature entirely in its own folder | 1–2 | 🟨 | [ListVacancies](src/VacancyRadar.Api/Features/Vacancies/ListVacancies), [GetVacancy](src/VacancyRadar.Api/Features/Vacancies/GetVacancy) and [Health](src/VacancyRadar.Api/Features/Health): request, validator, response and query in one folder; filter and application slices pending (stage 2) |
-| R17 | Multi / single tenant | two modes and an isolation test | 2, 4 | ⬜ | |
+| R17 | Multi / single tenant | two modes and an isolation test | 2, 4 | 🟨 | filters, scores and applications belong to a user through `tenant_id` ([V2](db/migrations/V2__create_tenants_and_filters.sql), [V3](db/migrations/V3__create_matches.sql), [V4](db/migrations/V4__create_applications.sql)), rules covered by [UserTablesTests.cs](tests/VacancyRadar.Tests/Persistence/UserTablesTests.cs); two modes and the isolation test pending (stage 4) |
 
 ## Nice to have
 
