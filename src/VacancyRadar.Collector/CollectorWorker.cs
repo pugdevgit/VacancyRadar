@@ -3,8 +3,8 @@ using Microsoft.Extensions.Options;
 namespace VacancyRadar.Collector;
 
 /// <summary>
-/// Runs <see cref="VacancyCollector"/> right after startup (unless <see cref="CollectorOptions.RunOnStartup"/> is off)
-/// and then on every tick of a <see cref="PeriodicTimer"/>.
+/// Runs <see cref="VacancyCollector"/>, then <see cref="VacancyMatcher"/>: right after startup
+/// (unless <see cref="CollectorOptions.RunOnStartup"/> is off) and on every tick of a <see cref="PeriodicTimer"/>.
 /// The loop awaits each run, so runs never overlap: a tick that comes during a long run is not queued twice.
 /// </summary>
 public sealed class CollectorWorker(
@@ -47,14 +47,15 @@ public sealed class CollectorWorker(
             // BackgroundService is a singleton, while DbContext is scoped and not thread-safe:
             // each run gets its own scope, so a context never outlives one run.
             await using var scope = scopeFactory.CreateAsyncScope();
-            var collector = scope.ServiceProvider.GetRequiredService<VacancyCollector>();
-            await collector.RunAsync(ct);
+            await scope.ServiceProvider.GetRequiredService<VacancyCollector>().RunAsync(ct);
+            // Also when nothing new was collected: the filter may have changed since the last run.
+            await scope.ServiceProvider.GetRequiredService<VacancyMatcher>().RunAsync(ct);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             // An unhandled exception would stop the whole host (the default since .NET 8);
             // the next tick gets another chance instead.
-            logger.LogError(ex, "Collection run failed; the next run starts on schedule");
+            logger.LogError(ex, "Run failed; the next run starts on schedule");
         }
     }
 }

@@ -4,7 +4,7 @@ using VacancyRadar.Core.Scoring;
 
 namespace VacancyRadar.Infrastructure.Persistence;
 
-/// <summary>Stores filters in PostgreSQL with one statement, so two simultaneous saves cannot fail or mix.</summary>
+/// <summary>Stores filters in PostgreSQL. A filter is saved with one statement, so two simultaneous saves cannot fail or mix.</summary>
 public sealed class FilterRepository(VacancyRadarDbContext db) : IFilterRepository
 {
     public async Task SaveAsync(long tenantId, VacancyFilter filter, CancellationToken ct)
@@ -34,5 +34,24 @@ public sealed class FilterRepository(VacancyRadarDbContext db) : IFilterReposito
                 updated_at = now()
             """,
             ct);
+    }
+
+    public async Task<IReadOnlyList<StoredFilter>> GetAllAsync(CancellationToken ct)
+    {
+        var filters = await db.Filters.AsNoTracking().OrderBy(f => f.TenantId).ToListAsync(ct);
+
+        return filters
+            .Select(f => new StoredFilter(
+                f.TenantId,
+                new VacancyFilter(
+                    f.Keywords,
+                    f.StopWords,
+                    f.Threshold,
+                    f.WorkFormat is null ? null : Enum.Parse<WorkFormat>(f.WorkFormat, ignoreCase: true),
+                    f.City,
+                    f.EnglishLevel is null ? null : Enum.Parse<EnglishLevel>(f.EnglishLevel),
+                    f.ExperienceYears),
+                f.UpdatedAt))
+            .ToArray();
     }
 }

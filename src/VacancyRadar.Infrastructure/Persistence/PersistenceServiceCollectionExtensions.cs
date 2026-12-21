@@ -30,6 +30,7 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<IVacancyRepository, VacancyRepository>();
         services.AddScoped<ITenantRepository, TenantRepository>();
         services.AddScoped<IFilterRepository, FilterRepository>();
+        services.AddScoped<IMatchRepository, MatchRepository>();
         services.AddScoped<IApplicationRepository, ApplicationRepository>();
         return services;
     }

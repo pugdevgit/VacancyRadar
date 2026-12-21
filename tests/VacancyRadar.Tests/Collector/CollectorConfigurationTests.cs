@@ -38,6 +38,41 @@ public class CollectorConfigurationTests
         Assert.Contains("Collector:Interval", error.Message);
     }
 
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-7")]
+    [InlineData("366")]
+    public void Vacancy_age_out_of_range_is_rejected(string days)
+    {
+        using var provider = Build(interval: null, maxVacancyAgeDays: days);
+
+        var error = Assert.Throws<OptionsValidationException>(
+            () => provider.GetRequiredService<IOptions<MatchingOptions>>().Value);
+        Assert.Contains("Matching:MaxVacancyAgeDays", error.Message);
+    }
+
+    [Fact]
+    public void Changed_vacancy_age_applies_to_the_next_run_without_a_restart()
+    {
+        using var provider = Build(interval: null);
+        Assert.Equal(7, ReadVacancyAge(provider));
+
+        var configuration = (IConfigurationRoot)provider.GetRequiredService<IConfiguration>();
+        configuration["Matching:MaxVacancyAgeDays"] = "14";
+        configuration.Reload();
+
+        Assert.Equal(14, ReadVacancyAge(provider));
+    }
+
+    [Fact]
+    public void Vacancy_age_in_the_settings_file_is_7_days()
+    {
+        var options = ServiceConfiguration.Load("VacancyRadar.Collector", "Production")
+            .GetSection(MatchingOptions.SectionName).Get<MatchingOptions>();
+
+        Assert.Equal(7, options!.MaxVacancyAgeDays);
+    }
+
     [Fact]
     public void Everything_the_worker_needs_is_registered()
     {
@@ -45,6 +80,7 @@ public class CollectorConfigurationTests
         using var scope = provider.CreateScope();
 
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<VacancyCollector>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<VacancyMatcher>());
         Assert.NotEmpty(scope.ServiceProvider.GetServices<IVacancySource>());
         Assert.Contains(provider.GetServices<IHostedService>(), s => s is CollectorWorker);
     }
@@ -71,7 +107,14 @@ public class CollectorConfigurationTests
         Assert.True(options.Interval >= CollectorOptions.MinimumInterval);
     }
 
-    private static ServiceProvider Build(string? interval)
+    /// <summary>Every run gets its own scope, like in the worker.</summary>
+    private static int ReadVacancyAge(ServiceProvider provider)
+    {
+        using var scope = provider.CreateScope();
+        return scope.ServiceProvider.GetRequiredService<IOptionsSnapshot<MatchingOptions>>().Value.MaxVacancyAgeDays;
+    }
+
+    private static ServiceProvider Build(string? interval, string? maxVacancyAgeDays = null)
     {
         var settings = new Dictionary<string, string?>
         {
@@ -83,8 +126,14 @@ public class CollectorConfigurationTests
             settings["Collector:Interval"] = interval;
         }
 
+        if (maxVacancyAgeDays is not null)
+        {
+            settings["Matching:MaxVacancyAgeDays"] = maxVacancyAgeDays;
+        }
+
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         var services = new ServiceCollection().AddLogging();
+        services.AddSingleton<IConfiguration>(configuration);
         services.AddCollector(configuration);
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
     }

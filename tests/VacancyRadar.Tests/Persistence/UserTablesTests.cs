@@ -4,7 +4,7 @@ using VacancyRadar.Tests.Support.Database;
 namespace VacancyRadar.Tests.Persistence;
 
 /// <summary>
-/// Rules that the database itself enforces for user data (TZ §6): migrations V2–V4 on a real PostgreSQL.
+/// Rules that the database itself enforces for user data (TZ §6): migrations V2–V5 on a real PostgreSQL.
 /// Each rejected statement is checked by the name of its constraint, so it cannot fail for another reason.
 /// </summary>
 [Collection(DatabaseCollection.Name)]
@@ -20,7 +20,7 @@ public sealed class UserTablesTests(PostgresFixture database) : IAsyncLifetime
         """;
 
     private const string AddMatch =
-        "INSERT INTO matches (tenant_id, vacancy_id, score, reasons) VALUES (1, 1, 10, '[]');";
+        "INSERT INTO matches (tenant_id, vacancy_id, score, passed, reasons, requirements, filter_updated_at) VALUES (1, 1, 10, true, '[]', '[]', now());";
 
     private const string AddApplication =
         "INSERT INTO applications (tenant_id, vacancy_id, status) VALUES (1, 1, 'saved');";

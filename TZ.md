@@ -125,7 +125,7 @@ The same vacancy published on two sites is stored as two rows; cross-source dupl
 | `vacancies` | id, source, external_id, url, title, company?, location?, salary?, description, published_at, collected_at; unique(source, external_id) | 1 |
 | `tenants` | id, email (unique, case-insensitive) | 2 |
 | `filters` | tenant_id (one filter per user), keywords and stop words (`jsonb`: word → points), work format?, city?, English level?, experience?, threshold | 2 |
-| `matches` | tenant_id, vacancy_id, score, reasons (`jsonb`), scored_at, notified_at?; one row per user and vacancy | 2 |
+| `matches` | tenant_id, vacancy_id, score, passed, reasons and requirements (`jsonb`), filter_updated_at (the version of the filter it was scored with), scored_at, notified_at?; one row per user and vacancy | 2 |
 | `applications` | tenant_id, vacancy_id, status (`saved`, `applied`, `interview`, `offer`, `rejected`), note?, created_at, updated_at; one row per user and vacancy | 2 |
 
 Vacancies are shared by everyone; filters, scores and applications belong to a user (`tenant_id`).
@@ -147,6 +147,8 @@ EF Core is used for regular operations, Dapper for search and reports.
 - An English level (A1–C2) counts only next to the word "English". Level names are converted: Intermediate is B1, Upper-Intermediate B2, Advanced and Fluent C1; from "B1/B2" the lower one is taken. "Good English" names no level, so the value is unknown.
 - If a value cannot be determined, the vacancy is not discarded but flagged.
 - Reasons are stored for every score, so it is clear why a vacancy passed or failed.
+- Vacancies are scored after every collection run: those without a score, and those scored with an older version of the filter. A vacancy that was already sent by email is never scored again.
+- Only vacancies published within the last 7 days are scored (`Matching:MaxVacancyAgeDays`, read again on every run). After a filter change this keeps old vacancies out of the email and limits the work.
 
 ## 8. API
 
