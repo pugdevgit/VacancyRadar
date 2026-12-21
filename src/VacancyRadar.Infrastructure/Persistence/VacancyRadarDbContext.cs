@@ -12,6 +12,8 @@ public sealed class VacancyRadarDbContext(DbContextOptions<VacancyRadarDbContext
 
     public DbSet<FilterEntity> Filters => Set<FilterEntity>();
 
+    public DbSet<ApplicationEntity> Applications => Set<ApplicationEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(VacancyRadarDbContext).Assembly);
 }

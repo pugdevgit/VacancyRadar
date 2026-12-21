@@ -157,11 +157,12 @@ EF Core is used for regular operations, Dapper for search and reports.
 | `GET /vacancies/{id}` | a single vacancy | 1 |
 | `GET /health` | health check | 1 |
 | `GET /filters`, `PUT /filters` | user filters | 2 |
-| `POST /applications`, `GET /applications` | applications | 2 |
+| `GET /applications`, `PUT /applications/{vacancyId}` | applications of the user, filter by status | 2 |
 
 FastEndpoints is used; request validation uses FluentValidation, which FastEndpoints includes. Errors are returned as Problem Details (RFC 9457), including unhandled ones (500, without a stack trace).
 The list returns short items without the description; `GET /vacancies/{id}` returns the full vacancy.
 `PUT /filters` replaces the whole filter and answers 204; `GET /filters` answers 404 until a filter is saved. Invalid filters are answered with 400 before the database is reached: points are whole numbers above zero, a word may occur only once regardless of case, and the threshold is not above the sum of the keyword points, because no vacancy could reach it.
+`PUT /applications/{vacancyId}` creates the application or replaces its status and note, and answers 204; repeating the same request changes nothing. There is no `POST`, because the address is known in advance: one application per vacancy. An unknown vacancy is answered with 404. Any status may follow any other, so a mistake can be corrected. `GET /applications` returns the applications with the title, company and link of the vacancy, the last changed first.
 Until login appears (stage 4), the Api serves one user, whose email is set in `Tenant:Email` (user secrets, never the repository); the user is created on the first request. Endpoints get the user only through `ICurrentTenant`, so with Keycloak only its implementation changes.
 Read endpoints query `DbContext` directly with a projection to the response (no repository): reading has no rules to protect. Writes go through ports in Core.
 `GET /health` uses the built-in ASP.NET Core health checks with a database check: 200 when PostgreSQL is reachable, 503 when it is not.

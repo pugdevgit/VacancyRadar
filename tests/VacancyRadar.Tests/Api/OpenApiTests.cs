@@ -25,7 +25,7 @@ public sealed class OpenApiTests : IAsyncLifetime
     {
         var paths = (await GetDocumentAsync()).GetProperty("paths");
 
-        Assert.Equal(["/filters", "/vacancies", "/vacancies/{id}"], paths.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(["/applications", "/applications/{vacancyId}", "/filters", "/vacancies", "/vacancies/{id}"], paths.EnumerateObject().Select(p => p.Name).Order());
     }
 
     [Fact]
@@ -48,6 +48,9 @@ public sealed class OpenApiTests : IAsyncLifetime
     [InlineData("get", "/vacancies/{id}", "404")]
     [InlineData("get", "/filters", "404")]
     [InlineData("put", "/filters", "400")]
+    [InlineData("get", "/applications", "400")]
+    [InlineData("put", "/applications/{vacancyId}", "400")]
+    [InlineData("put", "/applications/{vacancyId}", "404")]
     public async Task Errors_are_described_as_problem_details(string method, string path, string status)
     {
         var content = GetOperation(await GetDocumentAsync(), path, method)
@@ -66,6 +69,19 @@ public sealed class OpenApiTests : IAsyncLifetime
         var required = document.GetProperty("components").GetProperty("schemas")
             .GetProperty("PutFilterRequest").GetProperty("required");
         Assert.Equal(["threshold"], required.EnumerateArray().Select(r => r.GetString()));
+    }
+
+    [Fact]
+    public async Task Vacancy_id_of_an_application_is_described_only_in_the_address()
+    {
+        var document = await GetDocumentAsync();
+
+        var parameter = Assert.Single(GetOperation(document, "/applications/{vacancyId}", "put")
+            .GetProperty("parameters").EnumerateArray());
+        Assert.Equal("path", parameter.GetProperty("in").GetString());
+        var body = document.GetProperty("components").GetProperty("schemas").GetProperty("PutApplicationRequest");
+        Assert.Equal(["note", "status"], body.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(["status"], body.GetProperty("required").EnumerateArray().Select(r => r.GetString()));
     }
 
     /// <summary>XML comments become public text, so notes for developers must stay in ordinary comments.</summary>

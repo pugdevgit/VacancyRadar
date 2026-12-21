@@ -30,6 +30,7 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 | D22 | [Work format and city reject, unknown values do not](#d22-work-format-and-city-reject-unknown-values-do-not) | 2026-12-21 |
 | D23 | [English level and experience are recognized in context](#d23-english-level-and-experience-are-recognized-in-context) | 2026-12-21 |
 | D24 | [One user from the settings behind an interface](#d24-one-user-from-the-settings-behind-an-interface) | 2026-12-21 |
+| D25 | [PUT by vacancy id for applications](#d25-put-by-vacancy-id-for-applications) | 2026-12-21 |
 
 ## D01. .NET 10 LTS with central build settings
 - **Decision.** .NET 10 (LTS), SDK pinned in `global.json` with `rollForward: latestPatch`. Nullable reference types, latest analyzers and `TreatWarningsAsErrors` for every project in [Directory.Build.props](../Directory.Build.props). Package versions in one place with Central Package Management ([Directory.Packages.props](../Directory.Packages.props)).
@@ -150,3 +151,8 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 - **Decision.** Until login appears in stage 4, every request belongs to the user whose email is in `Tenant:Email`; the user is added to the database on the first request. Endpoints know only [ICurrentTenant](../src/VacancyRadar.Api/Tenants/ICurrentTenant.cs). The Api does not start without a valid email. `PUT /filters` replaces the whole filter with one `INSERT ... ON CONFLICT DO UPDATE`.
 - **Alternatives.** The email in the body of `PUT /filters`, or a user number in a header (anyone could name another user, and all of it is thrown away in stage 4); a migration that inserts the user (a personal email in a public repository); `PATCH` (more rules for a filter that is always edited as a whole).
 - **Why.** The data already belongs to a user, so adding login changes one class and no endpoint. The settings keep the email out of Git. One statement makes two simultaneous first requests safe, which "SELECT, then INSERT" in code would not; a test holds a transaction open to make them collide every time.
+
+## D25. PUT by vacancy id for applications
+- **Decision.** `PUT /applications/{vacancyId}` creates the application or replaces its status and note; there is no `POST`. Repeating a request changes nothing, not even the time of the last change. Any status may follow any other. Code: [PutApplicationEndpoint.cs](../src/VacancyRadar.Api/Features/Applications/PutApplication/PutApplicationEndpoint.cs), [ApplicationRepository.cs](../src/VacancyRadar.Infrastructure/Persistence/ApplicationRepository.cs).
+- **Alternatives.** `POST` that creates and `PATCH` that changes (two endpoints; the client has to know whether the application exists; the code has to tell "no note sent" from "remove the note"); `POST` that does both (clients expect it to create something new every time); allowed transitions between statuses (a mistake could not be corrected).
+- **Why.** `POST` fits when the server chooses the id. Here the address is known in advance, because a user has one application per vacancy, so sending a request twice is safe. The price is that the client sends the note together with every new status; with two fields that is acceptable. One statement inserts only if the vacancy exists, so 404 needs no separate query.
