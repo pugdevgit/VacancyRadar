@@ -140,6 +140,9 @@ EF Core is used for regular operations, Dapper for search and reports.
 - A word is searched for in the title and the description, ignoring case, and counts once, no matter how often it occurs. The title has no extra weight for now.
 - Only whole words count: `Java` is not found in `JavaScript`, nor `C` in `C#` or `C++`, while `.NET` is found in `ASP.NET`. Word forms are not recognized.
 - Work format, city, English level and experience are extracted from the text (for DOU, also from the title).
+- Work format and city are requirements, not points. A vacancy that names another format or another city does not pass, whatever its score. If the vacancy offers several formats or cities, one suitable is enough; remote and office offered together also count as hybrid.
+- The city does not matter to a user who looks for remote work, nor when any format suits the user and the vacancy offers remote work.
+- English level and experience are only flagged: a mismatch does not reject the vacancy, because these requirements are often negotiable and harder to recognize.
 - If a value cannot be determined, the vacancy is not discarded but flagged.
 - Reasons are stored for every score, so it is clear why a vacancy passed or failed.
 

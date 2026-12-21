@@ -21,7 +21,11 @@ public static class VacancyScorer
             .ToArray();
 
         var points = reasons.Sum(reason => reason.Points);
-        return new VacancyScore(points, points >= filter.Threshold, reasons);
+        var requirements = RequirementChecker.Check(vacancy, filter);
+        var passed = points >= filter.Threshold
+            && requirements.All(check => check.Result != RequirementResult.Violated);
+
+        return new VacancyScore(points, passed, reasons, requirements);
     }
 
     private static bool Mentions(Vacancy vacancy, string word) =>
