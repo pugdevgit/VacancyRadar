@@ -56,7 +56,13 @@ RSS ──► Collector ──► PostgreSQL
 
 ### Messages (from stage 3)
 - RabbitMQ runs in Docker with the management panel at `http://localhost:15672`. Messages are kept on disk and survive a restart. The default user `guest` is used while the ports are open only on `localhost`; a server (stage 6) needs its own user and password.
-- Services use the official `RabbitMQ.Client`, without a framework on top of it: confirmations, retries and the dead-letter queue are visible in the code. The library is used only in Infrastructure; `Core` does not know about the queue.
+- Services use the official `RabbitMQ.Client`, without a framework on top of it: confirmations, retries and the dead-letter queue are visible in the code. The library is used only in Infrastructure; `Core` has only the messages and the ports for sending and handling them.
+- A message holds only ids, one message per vacancy: the data is read from the database, so it is always current, and one bad vacancy does not hold up the others.
+- The database stays the source of truth. Matcher also looks for vacancies without an up-to-date score every 30 minutes: this covers a changed filter and a lost message.
+- Notifier waits 30 seconds after the first message and sends everything that suits the user in one email.
+- Each consumer has its own durable quorum queue. A failed message is retried by RabbitMQ itself with a growing delay (30 seconds, then a minute and so on, about 20 minutes in total); after 10 failures it goes to a dead-letter queue and waits there for a person.
+- A message counts as sent only after RabbitMQ has confirmed it. Sender and receiver both create the queues, so the order in which services start does not matter.
+- All services share one database (an intentional simplification).
 
 ### Repository structure
 ```
@@ -231,6 +237,7 @@ Read endpoints query `DbContext` directly with a projection to the response (no 
 - Concurrent writes: several threads save the same vacancy at the same time; one row remains in the database.
 - Integration: PostgreSQL in Testcontainers with the same migrations, applied by the same Flyway image as in Docker Compose. Api endpoints are tested through `WebApplicationFactory` (Microsoft.AspNetCore.Mvc.Testing) against that database.
 - Emails: the real SMTP code sends to Mailpit in Testcontainers, the same image as in Docker Compose.
+- Messages: the real code talks to RabbitMQ in Testcontainers, the same image as in Docker Compose; the tests also restart the server, delete a queue and stop a consumer in the middle of a message.
 - Test feeds in the repository are fictional. Copies of real feeds are kept only locally, in a folder listed in `.gitignore`.
 
 ## 11. Out of scope

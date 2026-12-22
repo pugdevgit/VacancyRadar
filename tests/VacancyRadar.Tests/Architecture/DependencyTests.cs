@@ -29,7 +29,8 @@ public class DependencyTests
                 "System.Net.Http",
                 "AngleSharp",
                 "MailKit",
-                "MimeKit")
+                "MimeKit",
+                "RabbitMQ.Client")
             .GetResult();
 
         AssertSuccessful(result);

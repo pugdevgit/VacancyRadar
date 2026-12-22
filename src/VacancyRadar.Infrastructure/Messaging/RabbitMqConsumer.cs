@@ -1,0 +1,102 @@
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using RabbitMQ.Client;
+using RabbitMQ.Client.Events;
+using VacancyRadar.Core.Messaging;
+
+namespace VacancyRadar.Infrastructure.Messaging;
+
+/// <summary>
+/// Reads the queue of one message type and passes the messages to <see cref="IMessageHandler{T}"/> one by one.
+/// A message leaves the queue only after it was handled, so a crash in between repeats it instead of losing it.
+/// </summary>
+public sealed class RabbitMqConsumer<T>(
+    RabbitMqConnection connection,
+    IServiceScopeFactory scopeFactory,
+    ILogger<RabbitMqConsumer<T>> logger) : BackgroundService where T : notnull
+{
+    public TimeSpan ReconnectDelay { get; init; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>How many messages RabbitMQ sends ahead, so the next one is already here when the previous one is done.</summary>
+    private const ushort Prefetch = 10;
+
+    private static readonly string Queue = RabbitMqTopology.RouteOf<T>().Queue;
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                var reason = await ConsumeUntilStoppedAsync(stoppingToken);
+                logger.LogWarning("Reading {Queue} stopped: {Reason}; next attempt in {Delay}", Queue, reason, ReconnectDelay);
+                await Task.Delay(ReconnectDelay, stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                // Normal shutdown. Messages that are not confirmed yet return to the queue.
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Reading {Queue} failed; next attempt in {Delay}", Queue, ReconnectDelay);
+                await Task.Delay(ReconnectDelay, stoppingToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
+        }
+    }
+
+    /// <summary>Returns the reason when the connection was lost or RabbitMQ has cancelled the consumer.</summary>
+    private async Task<string> ConsumeUntilStoppedAsync(CancellationToken ct)
+    {
+        await using var channel = await connection.OpenChannelAsync(channelOptions: null, ct);
+        await channel.BasicQosAsync(prefetchSize: 0, Prefetch, global: false, ct);
+
+        var stopped = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var consumer = new AsyncEventingBasicConsumer(channel);
+        consumer.ReceivedAsync += (_, delivery) => HandleAsync(channel, delivery, ct);
+        // Raised both when the connection is lost and when RabbitMQ cancels only this consumer,
+        // for example because somebody has deleted the queue.
+        consumer.UnregisteredAsync += (_, _) =>
+        {
+            stopped.TrySetResult(consumer.ShutdownReason?.ReplyText ?? "cancelled by RabbitMQ");
+            return Task.CompletedTask;
+        };
+
+        await channel.BasicConsumeAsync(Queue, autoAck: false, consumer, ct);
+        logger.LogInformation("Reading {Queue}", Queue);
+        return await stopped.Task.WaitAsync(ct);
+    }
+
+    private async Task HandleAsync(IChannel channel, BasicDeliverEventArgs delivery, CancellationToken ct)
+    {
+        T message;
+        try
+        {
+            message = JsonSerializer.Deserialize<T>(delivery.Body.Span, MessageJson.Options)
+                ?? throw new JsonException("The message is null.");
+        }
+        catch (JsonException ex)
+        {
+            // Another attempt would fail the same way, so it goes straight to the dead-letter queue.
+            logger.LogError(ex, "Unreadable message in {Queue}", Queue);
+            await channel.BasicRejectAsync(delivery.DeliveryTag, requeue: false, ct);
+            return;
+        }
+
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<IMessageHandler<T>>().HandleAsync(message, ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogError(ex, "Handling {Message} failed; RabbitMQ delivers it again later", message);
+            // Not BasicNack: RabbitMQ counts only rejected messages as failed, others would be repeated forever.
+            await channel.BasicRejectAsync(delivery.DeliveryTag, requeue: true, ct);
+            return;
+        }
+
+        await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, ct);
+    }
+}

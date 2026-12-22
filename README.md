@@ -97,7 +97,7 @@ dotnet build VacancyRadar.slnx
 dotnet test --solution VacancyRadar.slnx
 ```
 
-Integration tests start PostgreSQL, Flyway and Mailpit in containers, with the same versions as in
+Integration tests start PostgreSQL, Flyway, Mailpit and RabbitMQ in containers, with the same versions as in
 [docker-compose.yml](docker-compose.yml). Vacancies in the tests are made up.
 
 To run Api or Collector outside Docker, set the connection string and the email once:

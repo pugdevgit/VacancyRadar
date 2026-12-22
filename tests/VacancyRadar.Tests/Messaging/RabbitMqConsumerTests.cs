@@ -1,0 +1,200 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Text;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using RabbitMQ.Client;
+using VacancyRadar.Core.Messaging;
+using VacancyRadar.Infrastructure.Messaging;
+
+namespace VacancyRadar.Tests.Messaging;
+
+[Collection(RabbitMqCollection.Name)]
+public sealed class RabbitMqConsumerTests(RabbitMqFixture rabbit) : IAsyncLifetime
+{
+    private static readonly MessageRoute Route = RabbitMqTopology.RouteOf<VacancyCollected>();
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
+
+    private readonly RabbitMqConnection _connection = rabbit.CreateConnection();
+    private readonly RecordingHandler _handler = new();
+    private ServiceProvider _services = null!;
+    private RabbitMqConsumer<VacancyCollected> _consumer = null!;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync()
+    {
+        await rabbit.ResetAsync();
+        _services = new ServiceCollection()
+            .AddScoped<IMessageHandler<VacancyCollected>>(_ => _handler)
+            .BuildServiceProvider();
+        _consumer = new RabbitMqConsumer<VacancyCollected>(
+            _connection, _services.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<RabbitMqConsumer<VacancyCollected>>.Instance)
+        {
+            ReconnectDelay = TimeSpan.FromMilliseconds(200),
+        };
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _consumer.StopAsync(CancellationToken.None);
+        _consumer.Dispose();
+        await _connection.DisposeAsync();
+        await _services.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Handled_messages_leave_the_queue()
+    {
+        await PublishAsync(1, 2);
+        await _consumer.StartAsync(Ct);
+        await PublishAsync(3);
+
+        await UntilAsync(() => _handler.Seen.Count == 3);
+
+        await _consumer.StopAsync(Ct);
+        // Messages that were not confirmed would return to the queue meanwhile.
+        await Task.Delay(500, Ct);
+        Assert.Equal([1, 2, 3], _handler.Seen);
+        Assert.Equal(0u, await CountAsync(Route.Queue));
+        Assert.Equal(0u, await CountAsync(Route.DeadLetterQueue));
+    }
+
+    [Fact]
+    public async Task Failed_message_is_tried_again_and_does_not_hold_up_the_next_one()
+    {
+        _handler.OnMessage = (id, attempt, _) => id == 1 && attempt <= 2
+            ? throw new InvalidOperationException("Database is down")
+            : Task.CompletedTask;
+        await PublishAsync(1, 2);
+
+        await _consumer.StartAsync(Ct);
+        await UntilAsync(() => _handler.Seen.Count == 4);
+
+        Assert.Equal([1, 2, 1, 1], _handler.Seen);
+        await _consumer.StopAsync(Ct);
+        Assert.Equal(0u, await CountAsync(Route.Queue));
+        Assert.Equal(0u, await CountAsync(Route.DeadLetterQueue));
+    }
+
+    [Fact]
+    public async Task Message_that_always_fails_ends_in_the_dead_letter_queue()
+    {
+        _handler.OnMessage = (_, _, _) => throw new InvalidOperationException("Always");
+        await PublishAsync(1);
+
+        var stopwatch = Stopwatch.StartNew();
+        await _consumer.StartAsync(Ct);
+        await UntilAsync(async () => await CountAsync(Route.DeadLetterQueue) == 1);
+
+        Assert.Equal(RabbitMqTopology.MaxAttempts, _handler.Seen.Count);
+        // The pauses grow from 50 to 450 ms, 2.25 seconds in total.
+        Assert.InRange(stopwatch.Elapsed.TotalSeconds, 2, Patience.TotalSeconds);
+        Assert.Equal(0u, await CountAsync(Route.Queue));
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("null")]
+    [InlineData("{}")]
+    public async Task Unreadable_message_goes_to_the_dead_letter_queue_at_once(string body)
+    {
+        await using (var channel = await _connection.OpenChannelAsync(null, Ct))
+        {
+            await channel.BasicPublishAsync(
+                RabbitMqTopology.Exchange, Route.RoutingKey, Encoding.UTF8.GetBytes(body), Ct);
+        }
+
+        await _consumer.StartAsync(Ct);
+        await UntilAsync(async () => await CountAsync(Route.DeadLetterQueue) == 1);
+
+        Assert.Empty(_handler.Seen);
+        await using var reader = await _connection.OpenChannelAsync(null, Ct);
+        var dead = await reader.BasicGetAsync(Route.DeadLetterQueue, autoAck: true, Ct);
+        Assert.Equal(body, Encoding.UTF8.GetString(dead!.Body.Span));
+        // After repeated attempts the reason would be "delivery_limit".
+        Assert.Equal("rejected", Encoding.UTF8.GetString((byte[])dead.BasicProperties.Headers!["x-first-death-reason"]!));
+    }
+
+    [Fact]
+    public async Task Message_returns_to_the_queue_when_the_service_stops_while_handling_it()
+    {
+        _handler.OnMessage = (_, _, ct) => Task.Delay(Timeout.Infinite, ct);
+        await PublishAsync(1);
+        await _consumer.StartAsync(Ct);
+        await UntilAsync(() => _handler.Seen.Count == 1);
+
+        await _consumer.StopAsync(Ct).WaitAsync(Patience, Ct);
+
+        await UntilAsync(async () => await CountAsync(Route.Queue) == 1);
+    }
+
+    [Fact]
+    public async Task Reading_goes_on_after_a_restart_of_the_server()
+    {
+        await _consumer.StartAsync(Ct);
+        await PublishAsync(1);
+        await UntilAsync(() => _handler.Seen.Count == 1);
+
+        await rabbit.ControlAsync("stop_app");
+        await rabbit.ControlAsync("start_app");
+        await PublishAsync(2);
+
+        await UntilAsync(() => _handler.Seen.Contains(2));
+    }
+
+    [Fact]
+    public async Task Reading_goes_on_after_the_queue_was_deleted()
+    {
+        await _consumer.StartAsync(Ct);
+        await PublishAsync(1);
+        await UntilAsync(() => _handler.Seen.Count == 1);
+
+        await using (var channel = await _connection.OpenChannelAsync(null, Ct))
+        {
+            await channel.QueueDeleteAsync(Route.Queue, cancellationToken: Ct);
+        }
+
+        await PublishAsync(2);
+        await UntilAsync(() => _handler.Seen.Contains(2));
+    }
+
+    private Task PublishAsync(params long[] ids) =>
+        new RabbitMqPublisher(_connection, Options.Create(rabbit.Settings))
+            .PublishAsync(ids.Select(id => new VacancyCollected(id)).ToArray(), Ct);
+
+    /// <summary>Messages that wait in the queue, without those a consumer is working on.</summary>
+    private async Task<uint> CountAsync(string queue)
+    {
+        await using var channel = await _connection.OpenChannelAsync(null, Ct);
+        return await channel.MessageCountAsync(queue, Ct);
+    }
+
+    private static Task UntilAsync(Func<bool> condition) => UntilAsync(() => Task.FromResult(condition()));
+
+    private static async Task UntilAsync(Func<Task<bool>> condition)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        timeout.CancelAfter(Patience);
+        while (!await condition())
+        {
+            await Task.Delay(50, timeout.Token);
+        }
+    }
+
+    private sealed class RecordingHandler : IMessageHandler<VacancyCollected>
+    {
+        public ConcurrentQueue<long> Seen { get; } = new();
+
+        /// <summary>Gets the id of the vacancy and the number of the attempt, starting from 1.</summary>
+        public Func<long, int, CancellationToken, Task> OnMessage { get; set; } = (_, _, _) => Task.CompletedTask;
+
+        public Task HandleAsync(VacancyCollected message, CancellationToken ct)
+        {
+            Seen.Enqueue(message.VacancyId);
+            return OnMessage(message.VacancyId, Seen.Count(id => id == message.VacancyId), ct);
+        }
+    }
+}
