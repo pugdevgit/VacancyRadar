@@ -1,0 +1,8 @@
+{
+  "threshold": 20,
+  "keywords": { "C#": 10, ".NET": 10, "PostgreSQL": 5 },
+  "stopWords": { "PHP": 10 },
+  "workFormat": "remote",
+  "englishLevel": "B1",
+  "experienceYears": 3
+}
