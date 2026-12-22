@@ -6,10 +6,12 @@ using VacancyRadar.Core.Notifications;
 using VacancyRadar.Core.Scoring;
 using VacancyRadar.Core.Vacancies;
 using VacancyRadar.Infrastructure.Persistence;
+using VacancyRadar.Notifier;
+using VacancyRadar.Tests.Collector;
 using VacancyRadar.Tests.Support;
 using VacancyRadar.Tests.Support.Database;
 
-namespace VacancyRadar.Tests.Collector;
+namespace VacancyRadar.Tests.Notifier;
 
 /// <summary>
 /// Which vacancies are sent is decided by SQL, so these tests use a real PostgreSQL and the real scoring run.
@@ -155,15 +157,16 @@ public sealed class VacancyNotifierTests(PostgresFixture database) : IAsyncLifet
         Assert.Equal(new NotificationSummary(0, 0, 0), await NotifyAsync(Ct));
     }
 
+    /// <summary>The mail server or the notifier may be down for longer than vacancies are considered fresh.</summary>
     [Fact]
-    public async Task Vacancy_that_became_too_old_is_not_sent()
+    public async Task Vacancy_that_became_old_while_waiting_is_still_sent()
     {
         await SaveFilterAsync(DotNet);
         await AddVacanciesAsync(Vacancy("1", "First .NET"));
         await ScoreAsync();
         await ExecuteAsync("UPDATE vacancies SET published_at = now() - interval '8 days'");
 
-        Assert.Equal(new NotificationSummary(0, 0, 0), await NotifyAsync(Ct));
+        Assert.Equal(new NotificationSummary(1, 1, 0), await NotifyAsync(Ct));
     }
 
     private async Task<NotificationSummary> ScoreAndNotifyAsync()
@@ -174,13 +177,12 @@ public sealed class VacancyNotifierTests(PostgresFixture database) : IAsyncLifet
 
     private Task<MatchingSummary> ScoreAsync() =>
         new VacancyMatcher(
-            new FilterRepository(_db), new MatchRepository(_db), new FixedMatchingOptions(maxAgeDays: 7),
+            new FilterRepository(_db), new MatchRepository(_db), new RecordingPublisher(), new FixedMatchingOptions(maxAgeDays: 7),
             TimeProvider.System, NullLogger<VacancyMatcher>.Instance).RunAsync(Ct);
 
     private Task<NotificationSummary> NotifyAsync(CancellationToken ct) =>
         new VacancyNotifier(
-            new NotificationRepository(_db), _sender, new FixedMatchingOptions(maxAgeDays: 7),
-            TimeProvider.System, NullLogger<VacancyNotifier>.Instance).RunAsync(ct);
+            new NotificationRepository(_db), _sender, NullLogger<VacancyNotifier>.Instance).RunAsync(ct);
 
     private static Vacancy Vacancy(string id, string title, int daysAgo = 0) =>
         TestVacancies.Create(id, DateTimeOffset.UtcNow.AddDays(-daysAgo)) with { Title = title, Description = "English: C1." };

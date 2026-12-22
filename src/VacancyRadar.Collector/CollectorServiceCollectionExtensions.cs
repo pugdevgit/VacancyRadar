@@ -1,4 +1,4 @@
-using VacancyRadar.Infrastructure.Email;
+using VacancyRadar.Infrastructure.Messaging;
 using VacancyRadar.Infrastructure.Persistence;
 using VacancyRadar.Infrastructure.Sources;
 
@@ -6,7 +6,7 @@ namespace VacancyRadar.Collector;
 
 public static class CollectorServiceCollectionExtensions
 {
-    /// <summary>Registers everything the collector needs: options, sources, storage, scoring, emails and the timer loop.</summary>
+    /// <summary>Registers everything the collector needs: options, sources, storage, scoring, sending messages and the timer loop.</summary>
     public static IServiceCollection AddCollector(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<CollectorOptions>()
@@ -26,11 +26,10 @@ public static class CollectorServiceCollectionExtensions
 
         services.AddVacancySources(configuration);
         services.AddPersistence(configuration);
-        services.AddEmail(configuration);
+        services.AddMessaging(configuration);
         services.AddScoped<VacancyCollector>();
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<VacancyMatcher>();
-        services.AddScoped<VacancyNotifier>();
         services.AddHostedService<CollectorWorker>();
         return services;
     }

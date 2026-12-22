@@ -22,6 +22,7 @@ public class DependencyTests
                 "VacancyRadar.Infrastructure",
                 "VacancyRadar.Api",
                 "VacancyRadar.Collector",
+                "VacancyRadar.Notifier",
                 "Microsoft.EntityFrameworkCore",
                 "Npgsql",
                 "Dapper",
@@ -43,7 +44,25 @@ public class DependencyTests
             .ShouldNot()
             .HaveDependencyOnAny(
                 "VacancyRadar.Api",
-                "VacancyRadar.Collector")
+                "VacancyRadar.Collector",
+                "VacancyRadar.Notifier")
+            .GetResult();
+
+        AssertSuccessful(result);
+    }
+
+    /// <summary>Services talk only through messages and the database, so each can be built and started alone.</summary>
+    [Theory]
+    [InlineData("VacancyRadar.Api")]
+    [InlineData("VacancyRadar.Collector")]
+    [InlineData("VacancyRadar.Notifier")]
+    public void Services_do_not_depend_on_each_other(string service)
+    {
+        string[] services = ["VacancyRadar.Api", "VacancyRadar.Collector", "VacancyRadar.Notifier"];
+
+        var result = Types.InAssembly(Assembly.Load(service))
+            .ShouldNot()
+            .HaveDependencyOnAny(services.Where(other => other != service).ToArray())
             .GetResult();
 
         AssertSuccessful(result);

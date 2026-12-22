@@ -26,6 +26,7 @@
     <ProjectReference Include="..\..\src\VacancyRadar.Infrastructure\VacancyRadar.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\VacancyRadar.Api\VacancyRadar.Api.csproj" />
     <ProjectReference Include="..\..\src\VacancyRadar.Collector\VacancyRadar.Collector.csproj" />
+    <ProjectReference Include="..\..\src\VacancyRadar.Notifier\VacancyRadar.Notifier.csproj" />
   </ItemGroup>
 
 </Project>

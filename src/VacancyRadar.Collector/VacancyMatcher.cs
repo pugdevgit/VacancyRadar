@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Microsoft.Extensions.Options;
+using VacancyRadar.Core.Messaging;
 using VacancyRadar.Core.Scoring;
 
 namespace VacancyRadar.Collector;
@@ -10,11 +11,13 @@ public sealed record MatchingSummary(int Scored, int Passed);
 /// <summary>
 /// One scoring run: scores fresh vacancies for every saved filter. Scores that are up to date are not touched,
 /// so usually only new vacancies are scored, and all fresh ones after a filter change.
+/// Then it tells the notifier which vacancies suit whom.
 /// It runs inside the collector for now and becomes a service of its own in stage 3.
 /// </summary>
 public sealed class VacancyMatcher(
     IFilterRepository filters,
     IMatchRepository matches,
+    IMessagePublisher publisher,
     // A snapshot is read again for every scope, that is for every run, so a changed setting needs no restart.
     IOptionsSnapshot<MatchingOptions> options,
     TimeProvider clock,
@@ -27,7 +30,8 @@ public sealed class VacancyMatcher(
     {
         var stopwatch = Stopwatch.StartNew();
         var publishedSince = clock.GetUtcNow().AddDays(-options.Value.MaxVacancyAgeDays);
-        int scored = 0, passed = 0;
+        var scored = 0;
+        var suitable = new List<VacancyMatched>();
 
         var stored = await filters.GetAllAsync(ct);
         foreach (var filter in stored)
@@ -46,7 +50,7 @@ public sealed class VacancyMatcher(
                     await matches.SaveAsync(filter, batch, ct);
 
                     scored += batchCount;
-                    passed += batch.Count(m => m.Score.Passed);
+                    suitable.AddRange(batch.Where(m => m.Score.Passed).Select(m => new VacancyMatched(filter.TenantId, m.VacancyId)));
                 }
             }
             while (batchCount == BatchSize);
@@ -54,7 +58,11 @@ public sealed class VacancyMatcher(
 
         logger.LogInformation(
             "Scoring run finished in {ElapsedMs} ms: {Filters} filters, {Scored} vacancies scored, {Passed} passed",
-            stopwatch.ElapsedMilliseconds, stored.Count, scored, passed);
-        return new MatchingSummary(scored, passed);
+            stopwatch.ElapsedMilliseconds, stored.Count, scored, suitable.Count);
+
+        // After all scores are saved: an error here loses only the messages, and the notifier then finds
+        // the vacancies with its own check of the database.
+        await publisher.PublishAsync(suitable, ct);
+        return new MatchingSummary(scored, suitable.Count);
     }
 }

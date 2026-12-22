@@ -1,5 +1,5 @@
 # The whole system. Start with `docker compose up -d`, add `--build` after a code change.
-# Only the infrastructure, for running Api and Collector from Rider: docker compose up -d flyway rabbitmq mailpit
+# Only the infrastructure, for running the services from Rider: docker compose up -d flyway rabbitmq mailpit
 # Values come from .env (copy .env.example to .env and set real secrets).
 name: vacancyradar
 
@@ -105,10 +105,29 @@ services:
     depends_on:
       flyway:
         condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__VacancyRadar: Host=postgres;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      RabbitMq__Host: rabbitmq
+
+  # Sends the emails. Only one may run at a time, otherwise the same email may come twice:
+  # stop this one before running Notifier from Rider: docker compose stop notifier
+  notifier:
+    build:
+      context: .
+      dockerfile: src/VacancyRadar.Notifier/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      flyway:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
       mailpit:
         condition: service_started
     environment:
       ConnectionStrings__VacancyRadar: Host=postgres;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      RabbitMq__Host: rabbitmq
       # Mailpit unless a real mail server is set in .env.
       Smtp__Host: ${SMTP_HOST:-mailpit}
       Smtp__Port: ${SMTP_PORT:-1025}

@@ -4,6 +4,7 @@
     <Project Path="src/VacancyRadar.Collector/VacancyRadar.Collector.csproj" />
     <Project Path="src/VacancyRadar.Core/VacancyRadar.Core.csproj" />
     <Project Path="src/VacancyRadar.Infrastructure/VacancyRadar.Infrastructure.csproj" />
+    <Project Path="src/VacancyRadar.Notifier/VacancyRadar.Notifier.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/VacancyRadar.Tests/VacancyRadar.Tests.csproj" />

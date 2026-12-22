@@ -23,8 +23,8 @@ it collects vacancies on its own, selects suitable ones and sends them by email,
 - .NET 10 (LTS), C#.
 - PostgreSQL, RabbitMQ (from stage 3) and Keycloak (from stage 4) — in Docker.
 - Emails during development and in tests go to Mailpit, an SMTP server in Docker that delivers nothing and shows every message at `http://localhost:8025`.
-- During development, Collector and Api run from Rider; infrastructure runs in Docker. The Collector container must be stopped then, otherwise two programs read the sites.
-- For demos and permanent operation, everything starts with `docker compose up -d`: PostgreSQL, migrations, RabbitMQ, Mailpit, Api and Collector. Emails go to Mailpit until a real mail server is set in `.env`.
+- During development, the services run from Rider; infrastructure runs in Docker. The container of the same service must be stopped then, otherwise two Collectors read the sites and two Notifiers may send the same email.
+- For demos and permanent operation, everything starts with `docker compose up -d`: PostgreSQL, migrations, RabbitMQ, Mailpit, Api, Collector and Notifier. Emails go to Mailpit until a real mail server is set in `.env`.
 - Each service has its own Dockerfile with two stages: the SDK image builds, a small runtime image without a shell runs the program as a non-root user.
 - Package and image versions are pinned (`Directory.Packages.props`, image tags).
 
@@ -59,7 +59,7 @@ RSS ──► Collector ──► PostgreSQL
 - Services use the official `RabbitMQ.Client`, without a framework on top of it: confirmations, retries and the dead-letter queue are visible in the code. The library is used only in Infrastructure; `Core` has only the messages and the ports for sending and handling them.
 - A message holds only ids, one message per vacancy: the data is read from the database, so it is always current, and one bad vacancy does not hold up the others.
 - The database stays the source of truth. Matcher also looks for vacancies without an up-to-date score every 30 minutes: this covers a changed filter and a lost message.
-- Notifier waits 30 seconds after the first message and sends everything that suits the user in one email.
+- For Notifier a message is only a signal: it waits 30 seconds after the first one, then sends everything unsent from the database in one email. It also checks the database at startup and every 30 minutes: this covers a lost message and a mail server that was down. Only one Notifier may run at a time.
 - Each consumer has its own durable quorum queue. A failed message is retried by RabbitMQ itself with a growing delay (30 seconds, then a minute and so on, about 20 minutes in total); after 10 failures it goes to a dead-letter queue and waits there for a person.
 - A message counts as sent only after RabbitMQ has confirmed it. Sender and receiver both create the queues, so the order in which services start does not matter.
 - All services share one database (an intentional simplification).
@@ -166,9 +166,9 @@ EF Core is used for regular operations, Dapper for search and reports.
 - Only vacancies published within the last 7 days are scored (`Matching:MaxVacancyAgeDays`, read again on every run). After a filter change this keeps old vacancies out of the email and limits the work.
 
 ### Emails
-- After every scoring run each user gets at most one email with all suitable vacancies that were not sent yet, the highest score first. If there are none, no email is sent.
+- After every scoring run (from stage 3: 30 seconds after the first message about a suitable vacancy) each user gets at most one email with all suitable vacancies that were not sent yet, the highest score first. If there are none, no email is sent.
 - For each vacancy the email shows the title, link, company, location and salary (if the source gives them), the points with their reasons, and flags: what the vacancy asks for beyond the filter and what it does not say.
-- Vacancies are marked as sent after the mail server has accepted the email. If sending fails, they go out with the next run. If the program stops between the two steps, the email is repeated: a rare repeat is better than a lost vacancy.
+- Vacancies are marked as sent after the mail server has accepted the email. If sending fails, they go out with the next run, however old they are by then: the age of a vacancy is checked only when it is scored. If the program stops between the two steps, the email is repeated: a rare repeat is better than a lost vacancy.
 - Emails are sent via SMTP (MailKit). The server, sender and credentials are settings (`Smtp`); a password is allowed only over an encrypted connection.
 
 ### Telegram (stage 3)
@@ -237,7 +237,7 @@ Read endpoints query `DbContext` directly with a projection to the response (no 
 - Concurrent writes: several threads save the same vacancy at the same time; one row remains in the database.
 - Integration: PostgreSQL in Testcontainers with the same migrations, applied by the same Flyway image as in Docker Compose. Api endpoints are tested through `WebApplicationFactory` (Microsoft.AspNetCore.Mvc.Testing) against that database.
 - Emails: the real SMTP code sends to Mailpit in Testcontainers, the same image as in Docker Compose.
-- Messages: the real code talks to RabbitMQ in Testcontainers, the same image as in Docker Compose; the tests also restart the server, delete a queue and stop a consumer in the middle of a message.
+- Messages: the real code talks to RabbitMQ in Testcontainers, the same image as in Docker Compose; the tests also restart the server, delete a queue and stop a consumer in the middle of a message. The whole way from a scored vacancy to an email in Mailpit is tested with the real Notifier.
 - Test feeds in the repository are fictional. Copies of real feeds are kept only locally, in a folder listed in `.gitignore`.
 
 ## 11. Out of scope

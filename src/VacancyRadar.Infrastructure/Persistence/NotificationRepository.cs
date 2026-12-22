@@ -7,7 +7,7 @@ namespace VacancyRadar.Infrastructure.Persistence;
 /// <summary>Finds suitable vacancies that were not sent yet and marks them as sent.</summary>
 public sealed class NotificationRepository(VacancyRadarDbContext db) : INotificationRepository
 {
-    public async Task<IReadOnlyList<UnsentVacancies>> GetUnsentAsync(DateTimeOffset publishedSince, CancellationToken ct)
+    public async Task<IReadOnlyList<UnsentVacancies>> GetUnsentAsync(CancellationToken ct)
     {
         var rows = await (
             from match in db.Matches
@@ -18,7 +18,6 @@ public sealed class NotificationRepository(VacancyRadarDbContext db) : INotifica
                 && match.NotifiedAt == null
                 // The filter may have changed after scoring: such a score waits until the next run.
                 && match.FilterUpdatedAt == filter.UpdatedAt
-                && vacancy.PublishedAt >= publishedSince
             orderby match.TenantId, match.Score descending, vacancy.PublishedAt descending, vacancy.Id descending
             select new
             {

@@ -1,28 +1,23 @@
-using Microsoft.Extensions.Options;
 using VacancyRadar.Core.Notifications;
 
-namespace VacancyRadar.Collector;
+namespace VacancyRadar.Notifier;
 
 /// <summary>The result of one notification run.</summary>
 public sealed record NotificationSummary(int Emails, int Vacancies, int Failed);
 
 /// <summary>
 /// One notification run: sends each user one email with all suitable vacancies that were not sent yet.
-/// It runs inside the collector for now and becomes a service of its own in stage 3.
 /// </summary>
 public sealed class VacancyNotifier(
     INotificationRepository notifications,
     IEmailSender sender,
-    IOptionsSnapshot<MatchingOptions> options,
-    TimeProvider clock,
     ILogger<VacancyNotifier> logger)
 {
     public async Task<NotificationSummary> RunAsync(CancellationToken ct)
     {
-        var publishedSince = clock.GetUtcNow().AddDays(-options.Value.MaxVacancyAgeDays);
         int emails = 0, vacancies = 0, failed = 0;
 
-        foreach (var unsent in await notifications.GetUnsentAsync(publishedSince, ct))
+        foreach (var unsent in await notifications.GetUnsentAsync(ct))
         {
             try
             {

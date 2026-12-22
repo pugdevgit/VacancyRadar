@@ -13,15 +13,20 @@ It is a pet project with two goals: a tool that I use myself, and a demonstratio
 flowchart LR
     djinni[Djinni RSS] --> collector
     dou[DOU RSS] --> collector
-    collector[Collector: collect, score, notify] <--> db[(PostgreSQL)]
-    collector -->|SMTP| mail[Mail server, Mailpit by default]
+    collector[Collector: collect, score] <--> db[(PostgreSQL)]
+    collector -->|vacancy.matched| queue[[RabbitMQ]]
+    queue --> notifier[Notifier: send emails]
+    notifier <--> db
+    notifier -->|SMTP| mail[Mail server, Mailpit by default]
     user([User]) --> api[Api]
     api <--> db
     flyway[Flyway] -->|migrations| db
 ```
 
-- **Collector** runs every 30 minutes. It reads the feeds, saves new vacancies, scores them and sends one email.
-  If nothing new suits you, no email is sent.
+- **Collector** runs every 30 minutes. It reads the feeds, saves new vacancies, scores them and sends a message
+  about each one that suits you.
+- **Notifier** waits 30 seconds after the first message and sends all new suitable vacancies in one email.
+  The messages only wake it up: what to send is read from the database, so a lost or repeated message does no harm.
 - **Api** shows the vacancies, stores your filter and tracks your applications.
 - **Flyway** creates and updates the database from plain SQL files in [db/migrations](db/migrations), then exits.
 
@@ -30,11 +35,12 @@ The code is divided into layers, and [tests](tests/VacancyRadar.Tests/Architectu
 | Project | Contents |
 |---|---|
 | [Core](src/VacancyRadar.Core) | models, scoring rules, the text of the email; no database, no HTTP |
-| [Infrastructure](src/VacancyRadar.Infrastructure) | PostgreSQL, RSS, SMTP |
+| [Infrastructure](src/VacancyRadar.Infrastructure) | PostgreSQL, RSS, SMTP, RabbitMQ |
 | [Api](src/VacancyRadar.Api) | HTTP endpoints, one folder per feature |
-| [Collector](src/VacancyRadar.Collector) | the background service |
+| [Collector](src/VacancyRadar.Collector) | the background service that collects and scores |
+| [Notifier](src/VacancyRadar.Notifier) | the background service that sends emails |
 
-**Built with:** .NET 10, PostgreSQL 18, EF Core, FastEndpoints, Flyway, MailKit, Docker, xUnit v3, Testcontainers, GitHub Actions.
+**Built with:** .NET 10, PostgreSQL 18, RabbitMQ, EF Core, FastEndpoints, Flyway, MailKit, Docker, xUnit v3, Testcontainers, GitHub Actions.
 
 ## Run it
 
@@ -59,6 +65,7 @@ on Linux and macOS write `curl` instead of `curl.exe`.
    The answer is `204`. If the Api is not ready yet, repeat the second command after a few seconds.
 
 3. Start everything else. Collector reads the sites at once and then every 30 minutes.
+   The first email comes about half a minute later.
 
    ```
    docker compose up -d
@@ -70,7 +77,8 @@ on Linux and macOS write `curl` instead of `curl.exe`.
    |---|---|
    | Emails | http://localhost:8025 |
    | Vacancies | http://localhost:5080/vacancies |
-   | Collector log | `docker compose logs -f collector` |
+   | Logs | `docker compose logs -f collector notifier` |
+   | Queues | http://localhost:15672, user and password `guest` |
 
 `docker compose down` stops everything and keeps the data.
 
@@ -100,7 +108,7 @@ dotnet test --solution VacancyRadar.slnx
 Integration tests start PostgreSQL, Flyway, Mailpit and RabbitMQ in containers, with the same versions as in
 [docker-compose.yml](docker-compose.yml). Vacancies in the tests are made up.
 
-To run Api or Collector outside Docker, set the connection string and the email once:
+To run a service outside Docker, set the connection string and the email once:
 
 ```
 docker compose up -d flyway rabbitmq mailpit
@@ -109,8 +117,9 @@ dotnet user-secrets set "Tenant:Email" "you@example.com" --project src/VacancyRa
 dotnet run --project src/VacancyRadar.Api
 ```
 
-Swagger UI is then at http://localhost:5256/swagger. Collector needs only the connection string.
-Stop its container first (`docker compose stop collector`), otherwise the sites are read twice.
+Swagger UI is then at http://localhost:5256/swagger. Collector and Notifier need only the connection string.
+Stop the container of the same service first, for example `docker compose stop collector`: two Collectors read the sites twice,
+and two Notifiers may send the same email twice.
 
 ## Intentional simplifications
 
@@ -118,7 +127,9 @@ The project follows KISS: something is added when it is needed. This is what was
 
 | Simplification | Why | Changes in |
 |---|---|---|
-| Collecting, scoring and sending run in one process | Two sites and one user do not need more; separate services come together with a message queue | stage 3 |
+| Collecting and scoring run in one process | The services are separated one by one; sending is separate already | stage 3 |
+| All services share one database | Separate databases would need copies of the same vacancies, too much for three small services of one author | – |
+| Only one Notifier may run at a time | One is enough for a few emails a day; two could send the same email | – |
 | One user, no login; the ports are open only to this computer | Login is a task of its own; the code already gets the user through one interface | stage 4 |
 | RabbitMQ keeps the default user `guest` | Its ports are open only to this computer, and there is nothing to set before the first start | stage 6 |
 | The list of vacancies has a limit but no pages and no search | They are worth adding when there is enough data to measure them | stage 5 |
@@ -136,4 +147,4 @@ The project follows KISS: something is added when it is needed. This is what was
 
 - [docs/decisions.md](docs/decisions.md): technical decisions, their alternatives and reasons
 - [TZ.md](TZ.md): the specification
-- [PLAN.md](PLAN.md): stages, progress and a log with what went wrong. Next: RabbitMQ and separate services, login, a load test with a million vacancies, Kubernetes
+- [PLAN.md](PLAN.md): stages, progress and a log with what went wrong. Next: scoring as a separate service, Telegram, login, a load test with a million vacancies, Kubernetes

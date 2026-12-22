@@ -7,9 +7,10 @@ public interface INotificationRepository
 {
     /// <summary>
     /// Returns suitable vacancies that were not sent yet, grouped by user, the highest score first.
-    /// Scores calculated with an older version of the filter are left out.
+    /// Scores calculated with an older version of the filter are left out. The age does not matter here:
+    /// old vacancies are not scored in the first place.
     /// </summary>
-    Task<IReadOnlyList<UnsentVacancies>> GetUnsentAsync(DateTimeOffset publishedSince, CancellationToken ct);
+    Task<IReadOnlyList<UnsentVacancies>> GetUnsentAsync(CancellationToken ct);
 
     Task MarkAsSentAsync(long tenantId, IReadOnlyList<long> vacancyIds, CancellationToken ct);
 }

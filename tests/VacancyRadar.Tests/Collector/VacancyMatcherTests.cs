@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using VacancyRadar.Collector;
+using VacancyRadar.Core.Messaging;
 using VacancyRadar.Core.Scoring;
 using VacancyRadar.Core.Vacancies;
 using VacancyRadar.Infrastructure.Persistence;
@@ -25,6 +26,8 @@ public sealed class VacancyMatcherTests(PostgresFixture database) : IAsyncLifeti
 
     private static readonly VacancyFilter Go = new(
         new Dictionary<string, int> { ["Go"] = 5 }, new Dictionary<string, int>(), Threshold: 5);
+
+    private readonly RecordingPublisher _publisher = new();
 
     private readonly VacancyRadarDbContext _db = new(
         new DbContextOptionsBuilder<VacancyRadarDbContext>().UseNpgsql(database.ConnectionString).Options);
@@ -214,6 +217,44 @@ public sealed class VacancyMatcherTests(PostgresFixture database) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task Notifier_is_told_about_suitable_vacancies_of_every_user()
+    {
+        await SaveFilterAsync(DotNet);
+        await SaveFilterAsync(Go, "other@example.com");
+        await AddVacanciesAsync(
+            TestVacancies.Create("1"),
+            TestVacancies.Create("2") with { Title = "Go Developer" },
+            TestVacancies.Create("3") with { Title = "Go and .NET Developer" });
+
+        await RunAsync();
+
+        Assert.Equal<object>(
+            [
+                new VacancyMatched(TenantId: 1, VacancyId: 1), new VacancyMatched(1, 3),
+                new VacancyMatched(2, 2), new VacancyMatched(2, 3),
+            ],
+            _publisher.Sent);
+
+        // Nothing new, nothing to tell.
+        await RunAsync();
+        Assert.Equal(4, _publisher.Sent.Count);
+    }
+
+    /// <summary>The notifier also looks into the database, so without RabbitMQ emails come later, but they come.</summary>
+    [Fact]
+    public async Task Scores_are_saved_even_when_messages_cannot_be_sent()
+    {
+        await SaveFilterAsync(DotNet);
+        await SaveFilterAsync(Go, "other@example.com");
+        await AddVacanciesAsync(TestVacancies.Create("1"));
+        _publisher.IsDown = true;
+
+        await Assert.ThrowsAsync<TimeoutException>(() => RunAsync());
+
+        Assert.Equal(2, (await ReadMatchesAsync()).Count);
+    }
+
+    [Fact]
     public async Task Filter_is_read_back_with_all_fields()
     {
         var filter = new VacancyFilter(
@@ -231,8 +272,8 @@ public sealed class VacancyMatcherTests(PostgresFixture database) : IAsyncLifeti
 
     private Task<MatchingSummary> RunAsync(int maxAgeDays = 7) =>
         new VacancyMatcher(
-            new FilterRepository(_db), new MatchRepository(_db), new FixedMatchingOptions(maxAgeDays), new FixedClock(),
-            NullLogger<VacancyMatcher>.Instance).RunAsync(Ct);
+            new FilterRepository(_db), new MatchRepository(_db), _publisher, new FixedMatchingOptions(maxAgeDays),
+            new FixedClock(), NullLogger<VacancyMatcher>.Instance).RunAsync(Ct);
 
     private Task AddVacanciesAsync(params Vacancy[] vacancies) => new VacancyRepository(_db).AddNewAsync(vacancies, Ct);
 

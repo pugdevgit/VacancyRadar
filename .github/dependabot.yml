@@ -51,6 +51,7 @@ updates:
     directories:
       - /src/VacancyRadar.Api
       - /src/VacancyRadar.Collector
+      - /src/VacancyRadar.Notifier
     schedule:
       interval: weekly
     commit-message:
