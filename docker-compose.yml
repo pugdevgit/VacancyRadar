@@ -1,5 +1,5 @@
 # The whole system. Start with `docker compose up -d`, add `--build` after a code change.
-# Only the infrastructure, for running Api and Collector from Rider: docker compose up -d flyway mailpit
+# Only the infrastructure, for running Api and Collector from Rider: docker compose up -d flyway rabbitmq mailpit
 # Values come from .env (copy .env.example to .env and set real secrets).
 name: vacancyradar
 
@@ -46,6 +46,28 @@ services:
       # `clean` drops the whole schema; never allow it.
       FLYWAY_CLEAN_DISABLED: "true"
       REDGATE_DISABLE_TELEMETRY: "true"
+
+  # The queue between the services (stage 3). Management panel: http://localhost:15672
+  rabbitmq:
+    image: rabbitmq:4.4.2-management
+    restart: unless-stopped
+    # RabbitMQ stores data under a name made of the host name. Without a fixed one,
+    # a recreated container gets a new name and starts empty.
+    hostname: rabbitmq
+    # The default user guest with the password guest: enough while the ports are open only to this computer.
+    ports:
+      # Bound to localhost only, because everyone knows the password.
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      # Ready when the ports accept connections; the process itself starts earlier.
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      retries: 6
+      start_period: 30s
 
   # Catches all emails during development: nothing is delivered, messages are shown at http://localhost:8025.
   mailpit:
@@ -97,3 +119,4 @@ services:
 
 volumes:
   postgres-data:
+  rabbitmq-data:

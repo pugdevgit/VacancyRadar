@@ -35,6 +35,7 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 | D27 | [Send first, then mark as sent](#d27-send-first-then-mark-as-sent) | 2026-12-21 |
 | D28 | [Split DOU titles, share the RSS code](#d28-split-dou-titles-share-the-rss-code) | 2026-12-21 |
 | D29 | [Small Docker images without a shell](#d29-small-docker-images-without-a-shell) | 2026-12-22 |
+| D30 | [RabbitMQ with the official client](#d30-rabbitmq-with-the-official-client) | 2026-12-22 |
 
 ## D01. .NET 10 LTS with central build settings
 - **Decision.** .NET 10 (LTS), SDK pinned in `global.json` with `rollForward: latestPatch`. Nullable reference types, latest analyzers and `TreatWarningsAsErrors` for every project in [Directory.Build.props](../Directory.Build.props). Package versions in one place with Central Package Management ([Directory.Packages.props](../Directory.Packages.props)).
@@ -183,3 +184,9 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 - **Alternatives.** One stage with the SDK (sources and build tools stay in the image); `dotnet publish` with container support (no Dockerfile, but it is less visible how the image is made, and the requirement names Dockerfile); Alpine (small too, but with musl instead of glibc); chiseled without "extra" (no ICU, so texts could be compared differently than in the tests); a Compose profile for the services (easier debugging, but it is easy to forget the flag and stay without emails).
 - **Why.** Less in the image means less to attack and to update. Secrets cannot get into an image by accident, because a new file is left out until it is listed. Project files are copied before the code, so packages are not downloaded again after every change.
 - **Limits.** Without a shell nobody can log in to the container, so problems are found through logs, and Compose has no health check for the Api. Collector reads the sites every time its container starts.
+
+## D30. RabbitMQ with the official client
+- **Decision.** From stage 3 the services talk through RabbitMQ and use the official `RabbitMQ.Client`. The server runs in [docker-compose.yml](../docker-compose.yml) from the image with the management panel and with the default user `guest`; the ports are open only to this computer. The host name is fixed and the data is in a volume, so messages survive a new container.
+- **Alternatives.** MassTransit (much is ready, but version 9 needs a paid license, and version 8 is maintained only until about the end of 2026); EasyNetQ or Wolverine (free and shorter code, but they hide confirmations, retries and the dead-letter queue); a table in PostgreSQL as a queue (no new server, enough for this load); the image without the panel (smaller, but queues are visible only through commands); an own password in `.env` (safer, but one more required setting, without which no `docker compose` command works).
+- **Why.** The goal of the stage is to show how a message queue works, so these parts should be visible in the code. In a large team a ready library may be the better choice, with its license taken into account. For two sites and one user one process would be enough: the queue is here to learn from, and it brings one real benefit: a service that is switched off loses nothing.
+- **Limits.** There is one RabbitMQ server, so while it is down nothing is passed on. Everyone knows the password of `guest`, so any program on this computer can read the queues; before the system moves to a server (stage 6) it gets its own user and password.

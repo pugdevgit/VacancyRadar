@@ -3,7 +3,7 @@
 Marks: `[ ]` not done, `[x]` done and verified.
 Square brackets at the end of a line hold requirement IDs from [REQUIREMENTS.md](REQUIREMENTS.md).
 
-**Current stage:** 1
+**Current stage:** 3
 
 ## Stage 0. Repository and environment
 - [x] Check .NET 10 SDK, Rider, Docker Desktop, Git
@@ -42,18 +42,19 @@ Square brackets at the end of a line hold requirement IDs from [REQUIREMENTS.md]
 - [x] README: purpose, diagram, how to run [N05]
 - [x] README section "Intentional simplifications"; extend it at every stage [R14]
 
-**Done when:** the inbox receives an email with only new matching vacancies.
+**Done when:** the inbox (Mailpit) receives an email with only new matching vacancies.
 
 ## Stage 3. RabbitMQ and microservices
-- [ ] RabbitMQ in Docker Compose [R05]
+- [x] RabbitMQ in Docker Compose [R05]
 - [ ] Extract Matcher and Notifier [R06]
+- [ ] Telegram as a second way of delivery in Notifier, off until a bot token is set
 - [ ] Outbox in Collector, idempotent consumers [R05]
 - [ ] Retries and a dead-letter queue [R05]
 - [ ] Parallel processing via `Channels` [R07]
 - [ ] Concurrent write test: several threads save one vacancy, one row in the database [R07]
 - [ ] Tests: service shutdown and redelivery [R05]
 
-**Done when:** with Matcher turned off, no vacancies are lost, and redelivery does not produce a second email.
+**Done when:** with Matcher turned off, no vacancies are lost, and redelivery does not produce a second email or Telegram message; new vacancies reach the phone through Telegram.
 
 ## Stage 4. Login and users
 - [ ] Keycloak in Docker Compose, realm settings in the repository [N02]
@@ -117,3 +118,5 @@ At the end of a stage, add a "Stage N retrospective" entry: what went wrong, wha
 - 2026-12-22 — Dockerfiles for Api and Collector, options discussed first; TZ §3 and §4 updated. Two-stage builds on `noble-chiseled-extra` (non-root, no shell), a `.dockerignore` that lists what is allowed, services `api` and `collector` in `docker-compose.yml`; the user's email and an optional real mail server come from `.env`. CI builds the images on every push, Dependabot follows the base images. No new tests: there is no new program code, all 469 pass. Live check as a separate Compose project with a copy of the local database and the sites switched off: the whole system starts in 5 seconds, the Api answers, one email with 12 vacancies came to Mailpit, no email address in the logs, a restart of all containers and a stop are clean, HTTPS works from the container, a password without encryption stops Collector without showing the password. R11 is done — next: README.
 - 2026-12-22 — README: purpose, diagram, how to run, development, and "Intentional simplifications" with a reason for each and the stage that changes it. An example filter in `docs/filter.example.json`, because Swagger UI is off in Docker. The steps start with the Api and the filter, so the first email comes at once and not after 30 minutes. Checked by following the README on a clean clone as a separate Compose project with the sites switched off: the filter was saved from PowerShell and from Bash, one email came, the data survived `docker compose down`.
 - 2026-12-22 — **Stage 2 retrospective.** The goal is reached with Mailpit: an email comes with only new matching vacancies from two sites, and the whole system runs in Docker. Still open: sending to a real mailbox, which needs only settings. What went wrong: (1) a filter with a threshold that no vacancy could reach was accepted, found only by using the program; (2) mutation checks found weak tests in filters and scoring, and a `catch` in email that was not needed; (3) MailKit 5 sends differently from version 4, found only by the compiler; (4) a commit made in the IDE left out nine new files and would have broken the build, noticed before the push; (5) the new required setting `TENANT_EMAIL` stopped every `docker compose` command for an existing `.env`, and the sample text was copied into the value; (6) the feeds are already selected by .NET, so the filter lets most vacancies through until its words are chosen better. What we change: look at the real data before writing a parser (it paid off with DOU); after a commit check that no new files are left; try every feature once as a user, not only by tests; use samples that work as they are. Carried over: measure how late vacancies appear in RSS (`published_at` against `collected_at`) after a day or two of continuous work — next: stage 3, RabbitMQ.
+- 2026-12-22 — Decided to deliver to the phone through Telegram in stage 3 instead of connecting a real mailbox now; TZ §1, §2, §4 and §7 updated, a plan item added after the extraction of Notifier. Reasons: a bot needs no access to the mailbox, a message arrives at once, and an own mail server would need a domain and its emails would often end up in spam. Stage 2 is therefore finished with Mailpit; a real mail server can still be set in `.env` — next: RabbitMQ in Docker Compose.
+- 2026-12-22 — RabbitMQ in Docker Compose, options discussed first; TZ §3 and §4 updated: `rabbitmq:4.4.2-management`, the default user `guest`, a health check, a fixed host name, ports only on localhost. Decided to use the official `RabbitMQ.Client` (D30); the package comes with the first code that needs it. Checked as a separate Compose project: ready in 7 s, a message in a durable queue is still there after the container was removed and created again, `guest` can log in from another container (the image allows it, plain RabbitMQ does not). Build has 0 warnings, 469 tests pass — next: extract Matcher and Notifier.

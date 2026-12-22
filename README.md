@@ -103,7 +103,7 @@ Integration tests start PostgreSQL, Flyway and Mailpit in containers, with the s
 To run Api or Collector outside Docker, set the connection string and the email once:
 
 ```
-docker compose up -d flyway mailpit
+docker compose up -d flyway rabbitmq mailpit
 dotnet user-secrets set "ConnectionStrings:VacancyRadar" "Host=localhost;Port=5432;Database=vacancyradar;Username=vacancyradar;Password=change-me" --project src/VacancyRadar.Api
 dotnet user-secrets set "Tenant:Email" "you@example.com" --project src/VacancyRadar.Api
 dotnet run --project src/VacancyRadar.Api
@@ -120,6 +120,7 @@ The project follows KISS: something is added when it is needed. This is what was
 |---|---|---|
 | Collecting, scoring and sending run in one process | Two sites and one user do not need more; separate services come together with a message queue | stage 3 |
 | One user, no login; the ports are open only to this computer | Login is a task of its own; the code already gets the user through one interface | stage 4 |
+| RabbitMQ keeps the default user `guest` | Its ports are open only to this computer, and there is nothing to set before the first start | stage 6 |
 | The list of vacancies has a limit but no pages and no search | They are worth adding when there is enough data to measure them | stage 5 |
 | A vacancy published on both sites comes twice | Titles are too similar to compare: equal ones may belong to different vacancies | – |
 | Later changes of a vacancy on the site are not picked up | The first version is enough to decide whether to open the link | – |

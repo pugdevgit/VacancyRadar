@@ -7,24 +7,24 @@ Related files: [PLAN.md](PLAN.md) — stages and progress, [REQUIREMENTS.md](REQ
 ## 1. Goal
 
 A pet project that demonstrates typical Middle .NET Developer skills (see [REQUIREMENTS.md](REQUIREMENTS.md)) and is also a useful tool:
-it collects vacancies on its own, selects suitable ones and sends them by email.
+it collects vacancies on its own, selects suitable ones and sends them by email, from stage 3 also to Telegram.
 
 ## 2. What the system does
 
 1. Every 30–60 minutes it reads vacancy RSS feeds (the interval is configurable).
 2. It stores new vacancies in PostgreSQL without duplicates.
 3. It scores each vacancy against the user's filters.
-4. It sends one email with the list of new matching vacancies. If there are none, no email is sent.
+4. It sends one email with the list of new matching vacancies. If there are none, no email is sent. From stage 3 the same list can also come as a Telegram message.
 5. A REST API lets the user search vacancies, change filters and track applications.
 
 ## 3. Environment
 
 - Windows, JetBrains Rider, Docker Desktop (WSL2).
 - .NET 10 (LTS), C#.
-- PostgreSQL, later RabbitMQ and Keycloak — in Docker.
+- PostgreSQL, RabbitMQ (from stage 3) and Keycloak (from stage 4) — in Docker.
 - Emails during development and in tests go to Mailpit, an SMTP server in Docker that delivers nothing and shows every message at `http://localhost:8025`.
 - During development, Collector and Api run from Rider; infrastructure runs in Docker. The Collector container must be stopped then, otherwise two programs read the sites.
-- For demos and permanent operation, everything starts with `docker compose up -d`: PostgreSQL, migrations, Mailpit, Api and Collector. Emails go to Mailpit until a real mail server is set in `.env`.
+- For demos and permanent operation, everything starts with `docker compose up -d`: PostgreSQL, migrations, RabbitMQ, Mailpit, Api and Collector. Emails go to Mailpit until a real mail server is set in `.env`.
 - Each service has its own Dockerfile with two stages: the SDK image builds, a small runtime image without a shell runs the program as a non-root user.
 - Package and image versions are pinned (`Directory.Packages.props`, image tags).
 
@@ -44,15 +44,19 @@ RSS ──► Collector ──► PostgreSQL
         Matcher ──► scores in DB
             │ vacancy.matched (RabbitMQ)
             ▼
-        Notifier ──► email (Telegram later)
+        Notifier ──► email, Telegram
 ```
 
 | Service | Responsibility |
 |---|---|
 | Collector | reads feeds, parses them, drops duplicates, saves |
 | Matcher | scores a vacancy against filters |
-| Notifier | builds and sends the email |
+| Notifier | builds and sends the email and the Telegram message |
 | Api | search, filters, applications |
+
+### Messages (from stage 3)
+- RabbitMQ runs in Docker with the management panel at `http://localhost:15672`. Messages are kept on disk and survive a restart. The default user `guest` is used while the ports are open only on `localhost`; a server (stage 6) needs its own user and password.
+- Services use the official `RabbitMQ.Client`, without a framework on top of it: confirmations, retries and the dead-letter queue are visible in the code. The library is used only in Infrastructure; `Core` does not know about the queue.
 
 ### Repository structure
 ```
@@ -160,6 +164,11 @@ EF Core is used for regular operations, Dapper for search and reports.
 - For each vacancy the email shows the title, link, company, location and salary (if the source gives them), the points with their reasons, and flags: what the vacancy asks for beyond the filter and what it does not say.
 - Vacancies are marked as sent after the mail server has accepted the email. If sending fails, they go out with the next run. If the program stops between the two steps, the email is repeated: a rare repeat is better than a lost vacancy.
 - Emails are sent via SMTP (MailKit). The server, sender and credentials are settings (`Smtp`); a password is allowed only over an encrypted connection.
+
+### Telegram (stage 3)
+- A second way of delivery next to email, added to Notifier after it becomes a service of its own. It reaches the phone without a mail server and without access to the mailbox of the user.
+- Messages are sent through the Telegram Bot API with `HttpClient`, without a separate library: one method is enough.
+- The bot token is a secret (`.env` or user secrets, never the repository or logs; the token is part of the request address, so addresses of these requests are not logged). Without a token the channel is off, and email works as before.
 
 ## 8. API
 
