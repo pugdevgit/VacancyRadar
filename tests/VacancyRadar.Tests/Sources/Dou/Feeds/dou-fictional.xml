@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fictional feed in the format of the DOU RSS feed. Companies, texts and numbers are made up (TZ §10). -->
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Вакансії (fictional)</title>
+    <link>https://jobs.dou.ua/vacancies/?utm_source=jobsrss&amp;category=.NET</link>
+    <description/>
+    <language>uk</language>
+
+    <!-- 1. All fields in the title; the entity is encoded twice, as DOU does it. -->
+    <item>
+      <title>Middle .NET Developer (C#, SQL) в Contoso, від&amp;nbsp;$2000, Київ, Львів, віддалено</title>
+      <link>https://jobs.dou.ua/companies/contoso/vacancies/200001/?utm_source=jobsrss</link>
+      <description>&lt;p&gt;Contoso builds logistics software.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;C#&lt;/li&gt;&lt;/ul&gt;</description>
+      <pubDate>Fri, 18 Dec 2026 15:48:51 +0200</pubDate>
+      <guid>https://jobs.dou.ua/companies/contoso/vacancies/200001/?1797601731</guid>
+    </item>
+
+    <!-- 2. Only the company and the format. -->
+    <item>
+      <title>Senior .NET Engineer в Fabrikam, віддалено</title>
+      <link>https://jobs.dou.ua/companies/fabrikam-ua/vacancies/200002/?utm_source=jobsrss</link>
+      <description>&lt;p&gt;Text&lt;/p&gt;</description>
+      <pubDate>Thu, 17 Dec 2026 14:04:41 +0200</pubDate>
+    </item>
+
+    <!-- 3. A title of an unknown form. -->
+    <item>
+      <title>Junior C# Developer, Northwind</title>
+      <link>https://jobs.dou.ua/companies/northwind/vacancies/200003/</link>
+      <description>&lt;p&gt;Text&lt;/p&gt;</description>
+      <pubDate>Wed, 16 Dec 2026 08:00:00 +0200</pubDate>
+    </item>
+
+    <!-- 4. Broken: a company page, not a vacancy. -->
+    <item>
+      <title>Contoso</title>
+      <link>https://jobs.dou.ua/companies/contoso/</link>
+      <description>Not a vacancy.</description>
+      <pubDate>Wed, 16 Dec 2026 08:00:00 +0200</pubDate>
+    </item>
+  </channel>
+</rss>

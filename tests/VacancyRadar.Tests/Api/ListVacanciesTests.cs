@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using VacancyRadar.Api.Features.Vacancies.ListVacancies;
+using VacancyRadar.Core.Vacancies;
 using VacancyRadar.Tests.Support;
 using VacancyRadar.Tests.Support.Database;
 using static VacancyRadar.Tests.Api.ApiResponses;
@@ -82,16 +83,17 @@ public sealed class ListVacanciesTests(PostgresFixture database) : IAsyncLifetim
         Assert.Equal(["Fictional .NET Developer 5", "Fictional .NET Developer 4"], response!.Items.Select(v => v.Title));
     }
 
-    // Weak until a second source exists: the CHECK constraint allows only djinni, so a test cannot store
-    // a vacancy the filter must drop. Seed both sources here when DouSource is added (stage 2).
-    [Fact]
-    public async Task Source_filter_returns_vacancies_of_that_source()
+    /// <summary>The same number on two sites means two different vacancies.</summary>
+    [Theory]
+    [InlineData(VacancySources.Djinni)]
+    [InlineData(VacancySources.Dou)]
+    public async Task Source_filter_returns_vacancies_of_that_source_only(string source)
     {
-        await _api.SeedAsync(TestVacancies.Many(3));
+        await _api.SeedAsync(VacancySources.All.Select(s => TestVacancies.Create("1") with { Source = s }).ToArray());
 
-        var response = await _api.CreateClient().GetFromJsonAsync<ListVacanciesResponse>("/vacancies?source=djinni", Ct);
+        var response = await _api.CreateClient().GetFromJsonAsync<ListVacanciesResponse>($"/vacancies?source={source}", Ct);
 
-        Assert.Equal(3, response!.Items.Count);
+        Assert.Equal(source, Assert.Single(response!.Items).Source);
     }
 
     [Theory]

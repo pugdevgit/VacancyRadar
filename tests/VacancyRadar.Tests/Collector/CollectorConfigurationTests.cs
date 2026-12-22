@@ -168,6 +168,7 @@ public class CollectorConfigurationTests
         {
             ["ConnectionStrings:VacancyRadar"] = DummyConnectionString,
             ["Sources:Djinni:FeedUrl"] = "https://djinni.co/jobs/rss/?primary_keyword=.NET",
+            ["Sources:Dou:FeedUrl"] = "https://jobs.dou.ua/vacancies/feeds/?category=.NET",
             ["Smtp:Host"] = "localhost",
             ["Smtp:From"] = "vacancyradar@example.com",
         };

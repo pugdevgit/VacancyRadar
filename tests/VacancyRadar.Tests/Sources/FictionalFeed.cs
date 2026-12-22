@@ -1,15 +1,18 @@
 using System.Text;
 using System.Xml.Linq;
+using VacancyRadar.Core.Vacancies;
 
-namespace VacancyRadar.Tests.Sources.Djinni;
+namespace VacancyRadar.Tests.Sources;
 
-/// <summary>Test feeds: the fictional feed file and small feeds built in code.</summary>
+/// <summary>Test feeds: a fictional feed file for each source and small feeds built in code.</summary>
 internal static class FictionalFeed
 {
-    public static string Path { get; } =
-        System.IO.Path.Combine(AppContext.BaseDirectory, "Sources", "Djinni", "Feeds", "djinni-fictional.xml");
-
-    public static Stream Open() => File.OpenRead(Path);
+    /// <param name="source">Source name, one of <see cref="VacancySources"/>.</param>
+    public static Stream Open(string source)
+    {
+        var folder = Path.Combine(AppContext.BaseDirectory, "Sources", char.ToUpperInvariant(source[0]) + source[1..], "Feeds");
+        return File.OpenRead(Path.Combine(folder, $"{source}-fictional.xml"));
+    }
 
     /// <summary>Builds an RSS 2.0 document with the given items.</summary>
     public static Stream With(params XElement[] items)

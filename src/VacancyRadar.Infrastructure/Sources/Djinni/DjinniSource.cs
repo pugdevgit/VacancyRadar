@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using VacancyRadar.Core.Vacancies;
+using VacancyRadar.Infrastructure.Rss;
 
 namespace VacancyRadar.Infrastructure.Sources.Djinni;
 
@@ -21,11 +22,7 @@ public sealed class DjinniSource(
         var feedUrl = options.Value.FeedUrl
             ?? throw new InvalidOperationException($"{DjinniOptions.SectionName}:FeedUrl is not configured.");
 
-        using var response = await httpClient.GetAsync(feedUrl, HttpCompletionOption.ResponseHeadersRead, ct);
-        response.EnsureSuccessStatusCode();
-
-        await using var stream = await response.Content.ReadAsStreamAsync(ct);
-        var vacancies = await parser.ParseAsync(stream, ct);
+        var vacancies = await RssVacancyReader.DownloadAsync(httpClient, feedUrl, parser.ParseAsync, ct);
 
         logger.LogInformation("Fetched {Count} vacancies from {Source}", vacancies.Count, Name);
         return vacancies;

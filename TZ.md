@@ -95,7 +95,9 @@ public interface IVacancySource
 ### DOU (second)
 - URL: `https://jobs.dou.ua/vacancies/feeds/?category=.NET`
 - Fields: `title`, `link`, `description` (HTML), `pubDate`, `guid`.
-- `title` contains the position, company, and sometimes salary, city or "віддалено" (remote).
+- `title` contains everything in one line: `Position в Company, salary, cities, віддалено` ("в" is "at", "віддалено" is "remote"); the salary, cities and format are optional.
+- The title is split into fields: the company goes from the last " в " to the first comma, the part with `$` is the salary, the rest is the location. A title of another form is kept as it is, so the vacancy is not lost. A company with a comma in its name is split wrongly (an intentional simplification).
+- An old vacancy that is published again gets a new `pubDate` but keeps its number.
 - `guid` contains a timestamp, so the duplicate key is the vacancy number from `link`.
 
 ### Languages

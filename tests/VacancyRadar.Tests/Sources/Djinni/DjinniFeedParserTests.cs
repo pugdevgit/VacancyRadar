@@ -14,7 +14,7 @@ public class DjinniFeedParserTests
     [Fact]
     public async Task Fictional_feed_keeps_valid_items_and_skips_broken_ones()
     {
-        await using var feed = FictionalFeed.Open();
+        await using var feed = FictionalFeed.Open(VacancySources.Djinni);
 
         var vacancies = await _parser.ParseAsync(feed, Ct);
 
@@ -24,7 +24,7 @@ public class DjinniFeedParserTests
     [Fact]
     public async Task Item_fields_are_mapped_to_the_common_model()
     {
-        await using var feed = FictionalFeed.Open();
+        await using var feed = FictionalFeed.Open(VacancySources.Djinni);
 
         var vacancy = (await _parser.ParseAsync(feed, Ct))[0];
 
@@ -44,7 +44,7 @@ public class DjinniFeedParserTests
     [Fact]
     public async Task Html_description_becomes_plain_text_without_scripts()
     {
-        await using var feed = FictionalFeed.Open();
+        await using var feed = FictionalFeed.Open(VacancySources.Djinni);
 
         var vacancy = (await _parser.ParseAsync(feed, Ct))[1];
 
@@ -54,7 +54,7 @@ public class DjinniFeedParserTests
     [Fact]
     public async Task Gmt_date_and_link_without_slug_are_accepted()
     {
-        await using var feed = FictionalFeed.Open();
+        await using var feed = FictionalFeed.Open(VacancySources.Djinni);
 
         var vacancy = (await _parser.ParseAsync(feed, Ct))[2];
 

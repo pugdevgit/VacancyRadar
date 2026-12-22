@@ -33,6 +33,7 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 | D25 | [PUT by vacancy id for applications](#d25-put-by-vacancy-id-for-applications) | 2026-12-21 |
 | D26 | [Score again only what is out of date](#d26-score-again-only-what-is-out-of-date) | 2026-12-21 |
 | D27 | [Send first, then mark as sent](#d27-send-first-then-mark-as-sent) | 2026-12-21 |
+| D28 | [Split DOU titles, share the RSS code](#d28-split-dou-titles-share-the-rss-code) | 2026-12-21 |
 
 ## D01. .NET 10 LTS with central build settings
 - **Decision.** .NET 10 (LTS), SDK pinned in `global.json` with `rollForward: latestPatch`. Nullable reference types, latest analyzers and `TreatWarningsAsErrors` for every project in [Directory.Build.props](../Directory.Build.props). Package versions in one place with Central Package Management ([Directory.Packages.props](../Directory.Packages.props)).
@@ -169,3 +170,9 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 - **Alternatives.** Mark first, then send (an error in between loses vacancies, and nobody notices); one email per vacancy (many emails at once after a filter change); a separate table of emails to send (needed when several services take part, so it comes with RabbitMQ in stage 3); `SmtpClient` from .NET (Microsoft itself recommends MailKit for new code); a fake mail server in tests (would not show how the email looks).
 - **Why.** The mail server and the database cannot share one transaction, so either a repeat or a loss is possible if the program stops between the two steps. A repeated email is a small annoyance, a lost vacancy defeats the purpose of the project. The shutdown signal is ignored while vacancies are being marked, which makes a repeat rare.
 - **Limits.** "Accepted by the mail server" does not mean "delivered": later bounces are not tracked.
+
+## D28. Split DOU titles, share the RSS code
+- **Decision.** DOU gives the position, company, salary and cities in one line, and [DouTitle.cs](../src/VacancyRadar.Infrastructure/Sources/Dou/DouTitle.cs) splits it into fields. Reading RSS, which is the same for both sites, moved from the Djinni parser to [RssVacancyReader.cs](../src/VacancyRadar.Infrastructure/Rss/RssVacancyReader.cs); a source keeps only its link format and its mapping to `Vacancy`.
+- **Alternatives.** Keep the title whole (little code, but no company and salary in the email); open every vacancy page (exact data, but many requests, and it breaks when the design changes); copy the Djinni parser (every fix has to be made twice); a base class for sources (works, but ties the sources to each other more than a function does); merge equal titles from two sites (may hide a different vacancy with the same title).
+- **Why.** All 25 titles of the real feed have the same form, so simple rules are enough. A title of another form is kept as it is, and nothing is lost. The shared code appeared with the second source, when it was clear what is really common; the parsing checks in the Djinni tests did not change, which shows that Djinni works as before.
+- **Limits.** A company with a comma in its name is split wrongly. A vacancy published on both sites comes twice.
