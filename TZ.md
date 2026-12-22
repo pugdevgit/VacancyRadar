@@ -23,8 +23,9 @@ it collects vacancies on its own, selects suitable ones and sends them by email.
 - .NET 10 (LTS), C#.
 - PostgreSQL, later RabbitMQ and Keycloak — in Docker.
 - Emails during development and in tests go to Mailpit, an SMTP server in Docker that delivers nothing and shows every message at `http://localhost:8025`.
-- During development, Collector and Api run from Rider; infrastructure runs in Docker.
-- For demos and permanent operation, everything starts with `docker compose up -d`.
+- During development, Collector and Api run from Rider; infrastructure runs in Docker. The Collector container must be stopped then, otherwise two programs read the sites.
+- For demos and permanent operation, everything starts with `docker compose up -d`: PostgreSQL, migrations, Mailpit, Api and Collector. Emails go to Mailpit until a real mail server is set in `.env`.
+- Each service has its own Dockerfile with two stages: the SDK image builds, a small runtime image without a shell runs the program as a non-root user.
 - Package and image versions are pinned (`Directory.Packages.props`, image tags).
 
 ## 4. Architecture
@@ -64,6 +65,7 @@ src/
   VacancyRadar.Notifier/        stage 3
 tests/
 db/migrations/                  Flyway SQL migrations
+src/*/Dockerfile                one per service; built from the repository root
 deploy/k8s/                     stage 6
 .github/workflows/
 docker-compose.yml

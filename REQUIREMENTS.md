@@ -6,7 +6,7 @@ Source: a real Middle .NET Developer job posting, December 2026. The list is a p
 
 Statuses: ⬜ not started · 🟨 in progress · ✅ done
 
-**Done: 6 of 22** (required 4 of 17, nice to have 2 of 5)
+**Done: 7 of 22** (required 5 of 17, nice to have 2 of 5)
 
 ## Responsibilities and requirements
 
@@ -22,7 +22,7 @@ Statuses: ⬜ not started · 🟨 in progress · ✅ done
 | R08 | High-load backend | one million records and k6 tests | 5 | ⬜ | |
 | R09 | Performance and code optimization | before/after report | 5 | ⬜ | |
 | R10 | Security | secrets, HTML sanitization, OIDC, data isolation, rate limiting | 0–4 | 🟨 | secrets only in `.env` (ignored), [.env.example](.env.example) committed, PostgreSQL bound to localhost in [docker-compose.yml](docker-compose.yml); Dependabot ([dependabot.yml](.github/dependabot.yml)), secret scanning with push protection and the `Protect main` ruleset on GitHub; HTML to plain text in [HtmlToText.cs](src/VacancyRadar.Infrastructure/Html/HtmlToText.cs), XML with DTD prohibited in [SafeXml.cs](src/VacancyRadar.Infrastructure/Rss/SafeXml.cs) (tests: [HtmlToTextTests.cs](tests/VacancyRadar.Tests/Html/HtmlToTextTests.cs), XXE cases in [DjinniFeedParserTests.cs](tests/VacancyRadar.Tests/Sources/Djinni/DjinniFeedParserTests.cs)); OIDC, data isolation and rate limiting pending |
-| R11 | Docker | Dockerfile and one-command startup | 0, 2 | 🟨 | PostgreSQL and Mailpit in [docker-compose.yml](docker-compose.yml); Dockerfiles for services pending (stage 2) |
+| R11 | Docker | Dockerfile and one-command startup | 0, 2 | ✅ | Dockerfiles of [Api](src/VacancyRadar.Api/Dockerfile) and [Collector](src/VacancyRadar.Collector/Dockerfile); `docker compose up -d` starts everything ([docker-compose.yml](docker-compose.yml)); CI builds the images ([ci.yml](.github/workflows/ci.yml)) |
 | R12 | Kubernetes | manifests that work in k3d and k3s | 6 | ⬜ | |
 | R13 | Cloud environment | a deployed instance on a server | 6 | ⬜ | |
 | R14 | KISS | "Intentional simplifications" section in the README | 2–6 | ⬜ | |
@@ -37,7 +37,7 @@ Statuses: ⬜ not started · 🟨 in progress · ✅ done
 | N01 | FastEndpoints | the Api is built on it | 1 | ✅ | [ListVacanciesEndpoint.cs](src/VacancyRadar.Api/Features/Vacancies/ListVacancies/ListVacanciesEndpoint.cs), [GetVacancyEndpoint.cs](src/VacancyRadar.Api/Features/Vacancies/GetVacancy/GetVacancyEndpoint.cs), validation with the built-in FluentValidation; [Program.cs](src/VacancyRadar.Api/Program.cs) |
 | N02 | OIDC login | login via Keycloak | 4 | ⬜ | |
 | N03 | Liquibase / Flyway | Flyway migrations | 1 | ✅ | [db/migrations](db/migrations), `flyway` service in [docker-compose.yml](docker-compose.yml) |
-| N04 | CI/CD | build, tests, images, server update | 0, 6 | 🟨 | [ci.yml](.github/workflows/ci.yml) builds and tests on push and pull requests; images and server update pending (stage 6) |
+| N04 | CI/CD | build, tests, images, server update | 0, 6 | 🟨 | [ci.yml](.github/workflows/ci.yml) builds, tests and builds Docker images on push and pull requests; publishing images and server update pending (stage 6) |
 | N05 | Portfolio of completed work | public repository with a README | 2, 6 | ⬜ | |
 
 ## Not verified by the project

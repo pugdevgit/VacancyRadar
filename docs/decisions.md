@@ -34,6 +34,7 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 | D26 | [Score again only what is out of date](#d26-score-again-only-what-is-out-of-date) | 2026-12-21 |
 | D27 | [Send first, then mark as sent](#d27-send-first-then-mark-as-sent) | 2026-12-21 |
 | D28 | [Split DOU titles, share the RSS code](#d28-split-dou-titles-share-the-rss-code) | 2026-12-21 |
+| D29 | [Small Docker images without a shell](#d29-small-docker-images-without-a-shell) | 2026-12-22 |
 
 ## D01. .NET 10 LTS with central build settings
 - **Decision.** .NET 10 (LTS), SDK pinned in `global.json` with `rollForward: latestPatch`. Nullable reference types, latest analyzers and `TreatWarningsAsErrors` for every project in [Directory.Build.props](../Directory.Build.props). Package versions in one place with Central Package Management ([Directory.Packages.props](../Directory.Packages.props)).
@@ -176,3 +177,9 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 - **Alternatives.** Keep the title whole (little code, but no company and salary in the email); open every vacancy page (exact data, but many requests, and it breaks when the design changes); copy the Djinni parser (every fix has to be made twice); a base class for sources (works, but ties the sources to each other more than a function does); merge equal titles from two sites (may hide a different vacancy with the same title).
 - **Why.** All 25 titles of the real feed have the same form, so simple rules are enough. A title of another form is kept as it is, and nothing is lost. The shared code appeared with the second source, when it was clear what is really common; the parsing checks in the Djinni tests did not change, which shows that Djinni works as before.
 - **Limits.** A company with a comma in its name is split wrongly. A vacancy published on both sites comes twice.
+
+## D29. Small Docker images without a shell
+- **Decision.** Each service has a Dockerfile with two stages ([Api](../src/VacancyRadar.Api/Dockerfile), [Collector](../src/VacancyRadar.Collector/Dockerfile)): the SDK image builds, and the program runs in `noble-chiseled-extra`, a small image without a shell and a package manager, as a non-root user. `docker compose up -d` starts the whole system. [.dockerignore](../.dockerignore) lists what may enter an image instead of what may not.
+- **Alternatives.** One stage with the SDK (sources and build tools stay in the image); `dotnet publish` with container support (no Dockerfile, but it is less visible how the image is made, and the requirement names Dockerfile); Alpine (small too, but with musl instead of glibc); chiseled without "extra" (no ICU, so texts could be compared differently than in the tests); a Compose profile for the services (easier debugging, but it is easy to forget the flag and stay without emails).
+- **Why.** Less in the image means less to attack and to update. Secrets cannot get into an image by accident, because a new file is left out until it is listed. Project files are copied before the code, so packages are not downloaded again after every change.
+- **Limits.** Without a shell nobody can log in to the container, so problems are found through logs, and Compose has no health check for the Api. Collector reads the sites every time its container starts.

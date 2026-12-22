@@ -1,0 +1,9 @@
+# Everything is left out unless it is listed: secrets (.env) and local data can never get into an image.
+*
+!Directory.Build.props
+!Directory.Packages.props
+!src/
+
+**/bin/
+**/obj/
+**/*.user

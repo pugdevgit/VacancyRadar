@@ -46,3 +46,17 @@ jobs:
 
       - name: Test
         run: dotnet test --solution VacancyRadar.slnx --configuration Release --no-build
+
+  images:
+    name: Build Docker images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Only checks that the Dockerfiles work; images are published in stage 6.
+      - name: Build
+        run: docker compose --env-file .env.example build

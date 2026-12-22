@@ -47,6 +47,22 @@ updates:
       - dependency-name: postgres
         update-types: ["version-update:semver-major"]
 
+  - package-ecosystem: docker
+    directories:
+      - /src/VacancyRadar.Api
+      - /src/VacancyRadar.Collector
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      # The SDK and runtime images of one .NET release come together.
+      docker-images:
+        patterns: ["*"]
+
   - package-ecosystem: dotnet-sdk
     directory: /
     schedule:
