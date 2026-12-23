@@ -102,6 +102,65 @@ public sealed class VacancyRepositoryTests(PostgresFixture database) : IAsyncLif
         Assert.Equal(new DateTime(2026, 12, 18, 12, 30, 0, DateTimeKind.Utc), stored.PublishedAt.UtcDateTime);
     }
 
+    /// <summary>A check in the code, "is it stored already?", would let several of them through.</summary>
+    [Fact]
+    public async Task Vacancy_saved_by_many_threads_at_once_is_stored_once()
+    {
+        var results = await SaveAtOnceAsync(Enumerable.Repeat(new[] { TestVacancies.Create("1") }, 20));
+
+        var stored = Assert.Single(await ReadAllAsync());
+        // Only one of them is told that the vacancy is new, so there is one message for the matcher.
+        Assert.Equal([stored.Id], results.SelectMany(ids => ids));
+        Assert.Equal(1, await CountMessagesAsync());
+    }
+
+    /// <summary>
+    /// Each one waits for a vacancy that the other has just inserted. PostgreSQL ends such a deadlock with an error
+    /// for one of them.
+    /// </summary>
+    [Fact]
+    public async Task Same_vacancies_in_opposite_order_are_saved_without_a_deadlock()
+    {
+        var vacancies = TestVacancies.Many(1000);
+
+        var results = await SaveAtOnceAsync([vacancies, vacancies.Reverse().ToArray(), vacancies, vacancies.Reverse().ToArray()]);
+
+        Assert.Equal((await ReadAllAsync()).Select(v => v.Id), results.SelectMany(ids => ids).Order());
+        Assert.Equal(vacancies.Length, await CountMessagesAsync());
+    }
+
+    /// <summary>Every batch has its own connection, which is opened before, so that all of them really start together.</summary>
+    private async Task<IReadOnlyList<long>[]> SaveAtOnceAsync(IEnumerable<Vacancy[]> batches)
+    {
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ready = new List<Task>();
+        var saving = batches.Select(batch =>
+        {
+            var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            ready.Add(opened.Task);
+            return Task.Run(
+                async () =>
+                {
+                    await using var db = CreateContext();
+                    await db.Database.OpenConnectionAsync(Ct);
+                    opened.SetResult();
+                    await start.Task;
+                    return await new VacancyRepository(db).AddNewAsync(batch, Ct);
+                },
+                Ct);
+        }).ToArray();
+
+        await Task.WhenAll(ready).WaitAsync(TimeSpan.FromSeconds(20), Ct);
+        start.SetResult();
+        return await Task.WhenAll(saving);
+    }
+
+    private async Task<int> CountMessagesAsync()
+    {
+        await using var db = CreateContext();
+        return await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM outbox").SingleAsync(Ct);
+    }
+
     private async Task<IReadOnlyList<long>> SaveAsync(params Vacancy[] vacancies)
     {
         await using var db = CreateContext();

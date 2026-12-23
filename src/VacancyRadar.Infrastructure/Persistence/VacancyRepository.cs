@@ -37,6 +37,7 @@ public sealed class VacancyRepository(VacancyRadarDbContext db) : IVacancyReposi
         // The ids of the new vacancies are needed for the messages, so these are two statements in one transaction.
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
+        // Sorted by the key: collectors that save the same vacancies in a different order would wait for each other forever.
         // RETURNING gives only the inserted rows, not those skipped as duplicates. "Value" is the column name EF expects.
         var added = await db.Database.SqlQuery<long>(
             $"""
@@ -45,6 +46,7 @@ public sealed class VacancyRepository(VacancyRadarDbContext db) : IVacancyReposi
                 {sources}::text[], {externalIds}::text[], {urls}::text[], {titles}::text[],
                 {companies}::text[], {locations}::text[], {salaries}::text[], {descriptions}::text[],
                 {publishedAt}::timestamptz[])
+            ORDER BY 1, 2
             ON CONFLICT (source, external_id) DO NOTHING
             RETURNING id AS "Value"
             """)

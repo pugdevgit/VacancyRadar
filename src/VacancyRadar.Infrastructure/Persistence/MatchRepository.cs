@@ -60,6 +60,7 @@ public sealed class MatchRepository(VacancyRadarDbContext db) : IMatchRepository
             FROM unnest(
                 {vacancyIds}::bigint[], {points}::integer[], {passed}::boolean[], {reasons}::text[], {requirements}::text[])
                 AS m (vacancy_id, score, passed, reasons, requirements)
+            ORDER BY m.vacancy_id
             ON CONFLICT (tenant_id, vacancy_id) DO UPDATE SET
                 score = excluded.score,
                 passed = excluded.passed,

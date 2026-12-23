@@ -4,7 +4,11 @@ using VacancyRadar.Core.Scoring;
 
 namespace VacancyRadar.Infrastructure.Persistence;
 
-/// <summary>Finds suitable vacancies that were not sent yet and marks them as sent.</summary>
+/// <summary>
+/// Finds suitable vacancies that were not sent yet and marks them as sent. The marks first lock the rows in the order of
+/// their ids, the same in which <see cref="MatchRepository"/> saves scores. Without it the two services could wait for
+/// each other forever; PostgreSQL would then cancel one of them, perhaps the mark of an email that is already out.
+/// </summary>
 public sealed class NotificationRepository(VacancyRadarDbContext db) : INotificationRepository
 {
     public async Task<IReadOnlyList<UnsentVacancies>> GetUnsentAsync(NotificationChannel channel, CancellationToken ct)
@@ -51,9 +55,23 @@ public sealed class NotificationRepository(VacancyRadarDbContext db) : INotifica
             channel switch
             {
                 NotificationChannel.Email =>
-                    $"UPDATE matches SET notified_at = now() WHERE tenant_id = {tenantId} AND vacancy_id = ANY ({ids})",
+                    $"""
+                    WITH locked AS (
+                        SELECT vacancy_id FROM matches
+                        WHERE tenant_id = {tenantId} AND vacancy_id = ANY ({ids})
+                        ORDER BY vacancy_id FOR UPDATE)
+                    UPDATE matches SET notified_at = now()
+                    FROM locked WHERE matches.tenant_id = {tenantId} AND matches.vacancy_id = locked.vacancy_id
+                    """,
                 NotificationChannel.Telegram =>
-                    $"UPDATE matches SET telegram_notified_at = now() WHERE tenant_id = {tenantId} AND vacancy_id = ANY ({ids})",
+                    $"""
+                    WITH locked AS (
+                        SELECT vacancy_id FROM matches
+                        WHERE tenant_id = {tenantId} AND vacancy_id = ANY ({ids})
+                        ORDER BY vacancy_id FOR UPDATE)
+                    UPDATE matches SET telegram_notified_at = now()
+                    FROM locked WHERE matches.tenant_id = {tenantId} AND matches.vacancy_id = locked.vacancy_id
+                    """,
                 _ => throw new ArgumentOutOfRangeException(nameof(channel), channel, message: null),
             },
             ct);
@@ -61,5 +79,13 @@ public sealed class NotificationRepository(VacancyRadarDbContext db) : INotifica
 
     public async Task SkipTelegramForSentByEmailAsync(CancellationToken ct) =>
         await db.Database.ExecuteSqlAsync(
-            $"UPDATE matches SET telegram_notified_at = now() WHERE notified_at IS NOT NULL AND telegram_notified_at IS NULL", ct);
+            $"""
+            WITH locked AS (
+                SELECT tenant_id, vacancy_id FROM matches
+                WHERE notified_at IS NOT NULL AND telegram_notified_at IS NULL
+                ORDER BY tenant_id, vacancy_id FOR UPDATE)
+            UPDATE matches SET telegram_notified_at = now()
+            FROM locked WHERE matches.tenant_id = locked.tenant_id AND matches.vacancy_id = locked.vacancy_id
+            """,
+            ct);
 }

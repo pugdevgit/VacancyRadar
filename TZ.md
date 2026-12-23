@@ -231,6 +231,7 @@ Read endpoints query `DbContext` directly with a projection to the response (no 
 - A service handles several messages at once: they go through a bounded `Channel` to a fixed number of workers (`RabbitMq:Workers`). Matcher has 4, because each message waits for the database and RabbitMQ; Notifier has 1, because a message is only a signal there. The order of messages is not kept, and nothing depends on it.
 - `CancellationToken` is supported everywhere.
 - A unique index and `ON CONFLICT` protect against duplicates during concurrent writes.
+- Statements that change several rows of `vacancies` or `matches` lock them in the order of the key. Without a common order two of them can wait for each other (a deadlock), and PostgreSQL cancels one.
 
 ### Performance (stage 5)
 - One million synthetic vacancies (`generate_series`), bulk loading via `COPY`.

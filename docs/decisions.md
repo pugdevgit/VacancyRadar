@@ -45,6 +45,7 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 | D37 | [Outbox in Collector](#d37-outbox-in-collector) | 2026-12-23 |
 | D38 | [Failed messages are moved back in the RabbitMQ panel](#d38-failed-messages-are-moved-back-in-the-rabbitmq-panel) | 2026-12-23 |
 | D39 | [Several messages at once through a Channel](#d39-several-messages-at-once-through-a-channel) | 2026-12-23 |
+| D40 | [Rows are locked in one order](#d40-rows-are-locked-in-one-order) | 2026-12-23 |
 
 ## D01. .NET 10 LTS with central build settings
 - **Decision.** .NET 10 (LTS), SDK pinned in `global.json` with `rollForward: latestPatch`. Nullable reference types, latest analyzers and `TreatWarningsAsErrors` for every project in [Directory.Build.props](../Directory.Build.props). Package versions in one place with Central Package Management ([Directory.Packages.props](../Directory.Packages.props)).
@@ -266,3 +267,9 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 
   Real vacancies come a few at a time, so one worker would be enough today; 4 is a small number with a clear gain.
 - **Watch out.** RabbitMQ.Client uses the memory of a message again as soon as its event handler returns, so the body is copied before it goes to a worker. The order of messages is not kept, and nothing depends on it.
+
+## D40. Rows are locked in one order
+- **Decision.** Every statement that changes several rows of `vacancies` or `matches` takes them in the order of the key: new vacancies and scores are inserted with `ORDER BY`, and the marks of Notifier first lock their rows with `SELECT … ORDER BY … FOR UPDATE` ([NotificationRepository.cs](../src/VacancyRadar.Infrastructure/Persistence/NotificationRepository.cs)), because an `UPDATE` has no order of its own.
+- **Found by a test.** Two collectors that save the same vacancies in a different order ended with `40P01: deadlock detected`: each waited for a row the other had just inserted. The same was possible between two services in normal work: Matcher scores vacancies again after a filter change while Notifier marks them as sent. There it would be costly: the email is already out, and without the mark it is sent again.
+- **Alternatives.** Trying again after a deadlock (EF Core can do it, but it hides the cause, and every place must be safe to repeat); one common lock for the whole table (simple, but the services would wait for each other all the time); one row per statement (no deadlock, but hundreds of round trips).
+- **How it is tested.** The first version of the test for the two services let them race and passed also with the old code, so it proved nothing. Now a third connection holds a row in the middle, the test waits until `pg_stat_activity` shows both services stopped by a lock, and then releases it. With the old code this fails every time.
