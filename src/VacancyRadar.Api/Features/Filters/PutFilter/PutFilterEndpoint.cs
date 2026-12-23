@@ -12,8 +12,6 @@ public sealed class PutFilterEndpoint(IFilterRepository filters, ICurrentTenant 
     public override void Configure()
     {
         Put("/filters");
-        // Login appears in stage 4; until then the Api listens on localhost only (TZ §9).
-        AllowAnonymous();
         Summary(s =>
         {
             s.Summary = "Save your filter";

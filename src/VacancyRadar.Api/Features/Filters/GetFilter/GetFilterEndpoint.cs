@@ -13,8 +13,6 @@ public sealed class GetFilterEndpoint(VacancyRadarDbContext db, ICurrentTenant t
     public override void Configure()
     {
         Get("/filters");
-        // Login appears in stage 4; until then the Api listens on localhost only (TZ §9).
-        AllowAnonymous();
         Summary(s =>
         {
             s.Summary = "Your filter";

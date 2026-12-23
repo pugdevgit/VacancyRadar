@@ -6,16 +6,29 @@ public static class TenantServiceCollectionExtensions
 {
     public static IServiceCollection AddCurrentTenant(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddOptions<SingleTenantOptions>()
-            .Bind(configuration.GetSection(SingleTenantOptions.SectionName))
+        services.AddOptions<TenantOptions>()
+            .Bind(configuration.GetSection(TenantOptions.SectionName))
             .Validate(
                 // The second check rejects a display name: "User <user@example.com>".
-                o => MailAddress.TryCreate(o.Email, out var address) && address.Address == o.Email,
-                $"{SingleTenantOptions.SectionName}:{nameof(SingleTenantOptions.Email)} must be an email address. " +
+                o => o.Mode != TenantMode.Single || (MailAddress.TryCreate(o.Email, out var address) && address.Address == o.Email),
+                $"{TenantOptions.SectionName}:{nameof(TenantOptions.Email)} must be an email address. " +
                 "In development set it with 'dotnet user-secrets'.")
             .ValidateOnStart();
 
-        services.AddScoped<ICurrentTenant, SingleTenant>();
+        if (configuration.GetTenantMode() == TenantMode.Multi)
+        {
+            services.AddHttpContextAccessor();
+            services.AddScoped<ICurrentTenant, LoggedInTenant>();
+        }
+        else
+        {
+            services.AddScoped<ICurrentTenant, SingleTenant>();
+        }
+
         return services;
     }
+
+    /// <summary>Read before the program starts, because the mode decides which services it gets.</summary>
+    public static TenantMode GetTenantMode(this IConfiguration configuration) =>
+        configuration.GetSection(TenantOptions.SectionName).GetValue<TenantMode>(nameof(TenantOptions.Mode));
 }

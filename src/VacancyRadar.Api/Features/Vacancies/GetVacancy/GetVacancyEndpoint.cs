@@ -12,8 +12,6 @@ public sealed class GetVacancyEndpoint(VacancyRadarDbContext db)
     public override void Configure()
     {
         Get("/vacancies/{id}");
-        // Login appears in stage 4; until then the Api listens on localhost only (TZ §9).
-        AllowAnonymous();
         Summary(s =>
         {
             s.Summary = "One vacancy";

@@ -35,7 +35,7 @@ flowchart LR
 - **Notifier** waits 30 seconds after the first message and sends all new suitable vacancies in one email
   and, if it is set up, to Telegram. Each channel remembers what it has sent, so a failure of one does not affect the other.
   The messages only wake it up: what to send is read from the database, so a lost or repeated message does no harm.
-- **Api** shows the vacancies, stores your filter and tracks your applications.
+- **Api** shows the vacancies, stores your filter and tracks your applications. If the login is on, it checks the tokens of Keycloak.
 - **Flyway** creates and updates the database from plain SQL files in [db/migrations](db/migrations), then exits.
 
 The code is divided into layers, and [tests](tests/VacancyRadar.Tests/Architecture/DependencyTests.cs) check the dependencies between them:
@@ -88,12 +88,18 @@ on Linux and macOS write `curl` instead of `curl.exe`.
    | Vacancies | http://localhost:5080/vacancies |
    | Logs | `docker compose logs -f collector matcher notifier` |
    | Queues | http://localhost:15672, user and password `guest` |
-   | Login server (Keycloak) | http://localhost:8180, user `admin`, password from `.env`; the Api does not ask for a login yet |
+   | Login server (Keycloak) | http://localhost:8180, user `admin`, password from `.env` |
 
 `docker compose down` stops everything and keeps the data.
 
 **Emails in a real mailbox.** By default emails go to Mailpit, which only shows them. To receive them, set your address and your mail
 server in `.env` ([.env.example](.env.example) has a sample) and run `docker compose up -d` again.
+
+**Login.** By default the Api asks for no login and everything belongs to `TENANT_EMAIL`. With `TENANT_MODE=Multi` in `.env` every
+request needs a token from Keycloak, and each user has a filter and applications of their own. The easiest way to try it is Swagger UI:
+start the Api from the code with `dotnet run --project src/VacancyRadar.Api --launch-profile "http with login"` (it needs the settings from
+[CLAUDE.md](CLAUDE.md#commands)), open http://localhost:5256/swagger, press **Authorize** and log in as `owner` or `tester`
+with the password `KEYCLOAK_USER_PASSWORD`.
 
 **Telegram.** It is off until you connect a bot of your own:
 
@@ -165,7 +171,7 @@ The project follows KISS: something is added when it is needed. This is what was
 |---|---|---|
 | All services share one database | Separate databases would need copies of the same vacancies, too much for four small services of one author | – |
 | Only one Notifier may run at a time | One is enough for a few emails a day; two could send the same email | – |
-| One user, no login; the ports are open only to this computer | Login is a task of its own; the code already gets the user through one interface | stage 4 |
+| No login by default; the ports are open only to this computer | The first steps stay simple; `TENANT_MODE=Multi` turns the login on | – |
 | RabbitMQ keeps the default user `guest` | Its ports are open only to this computer, and there is nothing to set before the first start | stage 6 |
 | The list of vacancies has a limit but no pages and no search | They are worth adding when there is enough data to measure them | stage 5 |
 | A vacancy published on both sites comes twice | Titles are too similar to compare: equal ones may belong to different vacancies | – |

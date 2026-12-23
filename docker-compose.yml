@@ -91,6 +91,8 @@ services:
       KC_DB_PASSWORD: ${POSTGRES_PASSWORD}
       # The address in the browser. It is also the name of the issuer in every token.
       KC_HOSTNAME: http://localhost:${KEYCLOAK_PORT:-8180}
+      # The Api asks for the public keys at http://keycloak:8080, because "localhost" is another machine for it.
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       # No certificate while the port is open only to this computer.
       KC_HTTP_ENABLED: "true"
       # One server, so it does not look for others.
@@ -137,9 +139,15 @@ services:
         condition: service_completed_successfully
     environment:
       ConnectionStrings__VacancyRadar: Host=postgres;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      # Single: no login, everything belongs to TENANT_EMAIL. Multi: every request needs a token from Keycloak.
+      Tenant__Mode: ${TENANT_MODE:-Single}
       Tenant__Email: ${TENANT_EMAIL:?Set TENANT_EMAIL in .env (see .env.example)}
+      Login__Authority: http://localhost:${KEYCLOAK_PORT:-8180}/realms/vacancyradar
+      Login__MetadataAddress: http://keycloak:8080/realms/vacancyradar/.well-known/openid-configuration
+      # The traffic stays inside this computer.
+      Login__RequireHttps: "false"
     ports:
-      # Bound to localhost only: the Api has no login until stage 4.
+      # Bound to localhost only: without TENANT_MODE=Multi the Api has no login.
       - "127.0.0.1:${API_PORT:-5080}:8080"
 
   # Reads the sites every 30 minutes. A restart does not break this rule: the time of the last reading is in the database.

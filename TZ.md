@@ -75,6 +75,7 @@ RSS ──► Collector ──► PostgreSQL
 - It uses the same PostgreSQL, in the schema `keycloak`. A Flyway migration creates the schema; the tables in it belong to Keycloak, which creates and updates them itself.
 - The settings are in the repository, in `keycloak/vacancyradar-realm.json`, and are read at the first start. Later changes of the file do not reach an existing realm.
 - Programs in the browser log in with the authorization code flow and PKCE. The token is meant for the Api (`aud` is `vacancyradar-api`) and holds the email of the user. Passwords are not exchanged for tokens directly.
+- The Api checks a token itself with the public keys of Keycloak (`Microsoft.AspNetCore.Authentication.JwtBearer`): the signature, the issuer, the audience and the time.
 - There are two test users, `owner` with the email from `TENANT_EMAIL` and `tester`. Their password is in `.env`. Nobody can register.
 
 ### Repository structure
@@ -208,10 +209,10 @@ FastEndpoints is used; request validation uses FluentValidation, which FastEndpo
 The list returns short items without the description; `GET /vacancies/{id}` returns the full vacancy.
 `PUT /filters` replaces the whole filter and answers 204; `GET /filters` answers 404 until a filter is saved. Invalid filters are answered with 400 before the database is reached: points are whole numbers above zero, a word may occur only once regardless of case, and the threshold is not above the sum of the keyword points, because no vacancy could reach it.
 `PUT /applications/{vacancyId}` creates the application or replaces its status and note, and answers 204; repeating the same request changes nothing. There is no `POST`, because the address is known in advance: one application per vacancy. An unknown vacancy is answered with 404. Any status may follow any other, so a mistake can be corrected. `GET /applications` returns the applications with the title, company and link of the vacancy, the last changed first.
-Until login appears (stage 4), the Api serves one user, whose email is set in `Tenant:Email` (user secrets, never the repository); the user is created on the first request. Endpoints get the user only through `ICurrentTenant`, so with Keycloak only its implementation changes.
+The Api has two modes, `Tenant:Mode`. `Single` (the default) has no login and serves one user, whose email is set in `Tenant:Email` (user secrets, never the repository). In `Multi` every endpoint except `/health` needs a token from Keycloak: without one the answer is 401, without a confirmed email in it 403. The user is found by the email in the token, so in both modes the same email means the same data, and is created on the first request. Endpoints get the user only through `ICurrentTenant` and do not know the mode.
 Read endpoints query `DbContext` directly with a projection to the response (no repository): reading has no rules to protect. Writes go through ports in Core.
 `GET /health` uses the built-in ASP.NET Core health checks with a database check: 200 when PostgreSQL is reachable, 503 when it is not.
-`FastEndpoints.OpenApi` (based on `Microsoft.AspNetCore.OpenApi`) generates the OpenAPI description at `/openapi/v1.json`; Swagger UI at `/swagger` shows it. Only the UI package is taken from Swashbuckle (`Swashbuckle.AspNetCore.SwaggerUI`), not its generator. Both the description and the UI are enabled only in Development. `/health` is not described: it is a probe for Docker and Kubernetes, not part of the API for clients.
+`FastEndpoints.OpenApi` (based on `Microsoft.AspNetCore.OpenApi`) generates the OpenAPI description at `/openapi/v1.json`; Swagger UI at `/swagger` shows it. Only the UI package is taken from Swashbuckle (`Swashbuckle.AspNetCore.SwaggerUI`), not its generator. Both the description and the UI are enabled only in Development. In the mode `Multi` the button "Authorize" opens the login page of Keycloak. `/health` is not described: it is a probe for Docker and Kubernetes, not part of the API for clients.
 
 ## 9. Non-functional requirements
 
@@ -221,8 +222,8 @@ Read endpoints query `DbContext` directly with a projection to the response (no 
 - SQL is parameterized only.
 - XML is parsed with DTD processing prohibited.
 - Rate limiting in Api.
-- Until stage 4, Api is available only on `localhost`.
-- From stage 4: login via OIDC (Keycloak); a user sees only their own data.
+- Without a login the Api is available only on `localhost`.
+- With the login (OIDC, Keycloak) a user sees only their own data. The user is taken only from the token, never from the request.
 
 ### Reliability
 - A failure of one source does not stop the others.

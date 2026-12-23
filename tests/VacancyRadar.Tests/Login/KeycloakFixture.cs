@@ -33,3 +33,10 @@ public sealed class KeycloakFixture : IAsyncLifetime
 
     public ValueTask DisposeAsync() => _container.DisposeAsync();
 }
+
+/// <summary>Keycloak starts slowly, so all tests that need it share one.</summary>
+[CollectionDefinition(Name)]
+public sealed class KeycloakCollection : ICollectionFixture<KeycloakFixture>
+{
+    public const string Name = "Keycloak";
+}

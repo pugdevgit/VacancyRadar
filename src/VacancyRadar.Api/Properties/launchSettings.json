@@ -11,6 +11,17 @@
         "ASPNETCORE_ENVIRONMENT": "Development"
       }
     },
+    "http with login": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": true,
+      "launchUrl": "swagger",
+      "applicationUrl": "http://localhost:5256",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Tenant__Mode": "Multi"
+      }
+    },
     "https": {
       "commandName": "Project",
       "dotnetRunMessages": true,

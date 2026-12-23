@@ -65,7 +65,8 @@ public sealed class OpenApiTests : IAsyncLifetime
         var document = await GetDocumentAsync();
 
         var responses = GetOperation(document, "/filters", "put").GetProperty("responses");
-        Assert.Equal(["204", "400"], responses.EnumerateObject().Select(r => r.Name).Order());
+        // 401 is described also without a login, although it cannot happen then.
+        Assert.Equal(["204", "400", "401"], responses.EnumerateObject().Select(r => r.Name).Order());
         var required = document.GetProperty("components").GetProperty("schemas")
             .GetProperty("PutFilterRequest").GetProperty("required");
         Assert.Equal(["threshold"], required.EnumerateArray().Select(r => r.GetString()));
@@ -82,6 +83,26 @@ public sealed class OpenApiTests : IAsyncLifetime
         var body = document.GetProperty("components").GetProperty("schemas").GetProperty("PutApplicationRequest");
         Assert.Equal(["note", "status"], body.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order());
         Assert.Equal(["status"], body.GetProperty("required").EnumerateArray().Select(r => r.GetString()));
+    }
+
+    [Fact]
+    public async Task Login_is_offered_only_when_the_api_asks_for_it()
+    {
+        var realm = new Uri("http://localhost:1/realms/test");
+        await using var withLogin = new ApiFactory(ApiFactory.UnreachableDatabase, "Development") { Login = realm };
+
+        var document = await withLogin.CreateClient().GetFromJsonAsync<JsonElement>(DocumentPath, Ct);
+        var flow = document.GetProperty("components").GetProperty("securitySchemes").GetProperty("Keycloak")
+            .GetProperty("flows").GetProperty("authorizationCode");
+        Assert.Equal($"{realm}/protocol/openid-connect/auth", flow.GetProperty("authorizationUrl").GetString());
+        Assert.Equal($"{realm}/protocol/openid-connect/token", flow.GetProperty("tokenUrl").GetString());
+        Assert.True(GetOperation(document, "/filters").TryGetProperty("security", out _));
+        var settings = await withLogin.CreateClient().GetStringAsync("/swagger/index.js", Ct);
+        Assert.Contains("vacancyradar-web", settings);
+
+        var withoutLogin = await GetDocumentAsync();
+        Assert.False(withoutLogin.GetProperty("components").TryGetProperty("securitySchemes", out _));
+        Assert.False(GetOperation(withoutLogin, "/filters").TryGetProperty("security", out _));
     }
 
     /// <summary>XML comments become public text, so notes for developers must stay in ordinary comments.</summary>

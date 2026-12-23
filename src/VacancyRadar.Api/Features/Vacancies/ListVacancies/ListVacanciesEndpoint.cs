@@ -15,8 +15,6 @@ public sealed class ListVacanciesEndpoint(VacancyRadarDbContext db)
     public override void Configure()
     {
         Get("/vacancies");
-        // Login appears in stage 4; until then the Api listens on localhost only (TZ §9).
-        AllowAnonymous();
         // The text for the OpenAPI description; the class comment is for developers and is not published.
         Summary(s =>
         {

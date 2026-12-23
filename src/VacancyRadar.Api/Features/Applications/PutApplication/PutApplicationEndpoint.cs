@@ -15,8 +15,6 @@ public sealed class PutApplicationEndpoint(IApplicationRepository applications, 
     public override void Configure()
     {
         Put("/applications/{vacancyId}");
-        // Login appears in stage 4; until then the Api listens on localhost only (TZ §9).
-        AllowAnonymous();
         Summary(s =>
         {
             s.Summary = "Track a vacancy";
