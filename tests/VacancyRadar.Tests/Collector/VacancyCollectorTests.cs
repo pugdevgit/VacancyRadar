@@ -2,13 +2,12 @@ using Microsoft.Extensions.Logging.Abstractions;
 using VacancyRadar.Collector;
 using VacancyRadar.Core.Messaging;
 using VacancyRadar.Core.Vacancies;
-using VacancyRadar.Tests.Support;
 
 namespace VacancyRadar.Tests.Collector;
 
 public class VacancyCollectorTests
 {
-    private readonly RecordingPublisher _publisher = new();
+    private readonly FakeOutbox _outbox = new();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -63,32 +62,27 @@ public class VacancyCollectorTests
         Assert.Equal(new CollectionSummary(Fetched: 0, Inserted: 0, FailedSources: 2), summary);
     }
 
+    /// <summary>After, because the messages are saved with the vacancies of each source.</summary>
     [Fact]
-    public async Task Matcher_is_told_only_about_new_vacancies()
+    public async Task Messages_are_sent_once_after_all_sources()
     {
         var repository = new FakeRepository();
-        await Create(repository, new FakeSource("a", Vacancy("a", "1"))).RunAsync(Ct);
+        _outbox.OnSend = () => Assert.Equal(["a:1", "b:1"], repository.Stored);
 
-        await Create(
-            repository,
-            new FakeSource("a", Vacancy("a", "1"), Vacancy("a", "2")),
-            new FakeSource("broken", new HttpRequestException("503")),
-            new FakeSource("b", Vacancy("b", "1"))).RunAsync(Ct);
+        await Create(repository, new FakeSource("a", Vacancy("a", "1")), new FakeSource("b", Vacancy("b", "1"))).RunAsync(Ct);
 
-        Assert.Equal<object>([new VacancyCollected(1), new VacancyCollected(2), new VacancyCollected(3)], _publisher.Sent);
+        Assert.Equal([typeof(VacancyCollected)], _outbox.SentTypes);
     }
 
-    /// <summary>The matcher also looks into the database, so without RabbitMQ vacancies are scored later, but they are.</summary>
+    /// <summary>The messages are safe in the outbox, so the run itself is a success.</summary>
     [Fact]
-    public async Task Vacancies_of_all_sources_are_saved_even_when_messages_cannot_be_sent()
+    public async Task Run_succeeds_when_messages_cannot_be_sent()
     {
-        var repository = new FakeRepository();
-        _publisher.IsDown = true;
-        var collector = Create(repository, new FakeSource("a", Vacancy("a", "1")), new FakeSource("b", Vacancy("b", "1")));
+        _outbox.OnSend = () => throw new TimeoutException("RabbitMQ is down.");
 
-        await Assert.ThrowsAsync<TimeoutException>(() => collector.RunAsync(Ct));
+        var summary = await Create(new FakeRepository(), new FakeSource("a", Vacancy("a", "1"))).RunAsync(Ct);
 
-        Assert.Equal(["a:1", "b:1"], repository.Stored);
+        Assert.Equal(new CollectionSummary(Fetched: 1, Inserted: 1, FailedSources: 0), summary);
     }
 
     [Fact]
@@ -101,11 +95,25 @@ public class VacancyCollectorTests
     }
 
     private VacancyCollector Create(FakeRepository repository, params IVacancySource[] sources) =>
-        new(sources, repository, _publisher, NullLogger<VacancyCollector>.Instance);
+        new(sources, repository, _outbox, NullLogger<VacancyCollector>.Instance);
 
     private static Vacancy Vacancy(string source, string externalId) => new(
         source, externalId, new Uri($"https://example.test/{source}/{externalId}"), "Title",
         null, null, null, "Text", new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero));
+
+    private sealed class FakeOutbox : IOutbox
+    {
+        public List<Type> SentTypes { get; } = [];
+
+        public Action? OnSend { get; set; }
+
+        public Task<int> SendAsync<T>(CancellationToken ct) where T : notnull
+        {
+            SentTypes.Add(typeof(T));
+            OnSend?.Invoke();
+            return Task.FromResult(0);
+        }
+    }
 
     private sealed class FakeSource : IVacancySource
     {

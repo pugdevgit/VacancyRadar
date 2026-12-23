@@ -10,6 +10,9 @@ public sealed class CollectorOptions
     /// </summary>
     public static readonly TimeSpan MinimumInterval = TimeSpan.FromMinutes(30);
 
+    // "10" in the settings means 10 days, so without a limit such a mistake would go unnoticed.
+    public static readonly TimeSpan LongestOutboxInterval = TimeSpan.FromHours(1);
+
     /// <summary>The shortest time between two collection runs, also when the program was restarted in between.</summary>
     public TimeSpan Interval { get; set; } = MinimumInterval;
 
@@ -18,4 +21,9 @@ public sealed class CollectorOptions
     /// Off in Development, so debugging does not read the sites by accident; the first run then waits one interval.
     /// </summary>
     public bool RunOnStartup { get; set; } = true;
+
+    /// <summary>
+    /// How often messages that are still in the outbox are sent. Usually there are none: they are sent right after a run.
+    /// </summary>
+    public TimeSpan OutboxInterval { get; set; } = TimeSpan.FromSeconds(10);
 }

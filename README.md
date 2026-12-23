@@ -29,6 +29,7 @@ flowchart LR
 ```
 
 - **Collector** runs every 30 minutes, also when it was restarted in between. It reads the feeds, saves new vacancies and sends a message about each one.
+  The message is saved together with the vacancy and deleted only after RabbitMQ has confirmed it (an outbox), so none is lost.
 - **Matcher** scores a new vacancy as soon as its message comes and sends a message if it suits you. Every 30 minutes
   it also looks for vacancies without an up-to-date score, so a changed filter applies to those already collected.
 - **Notifier** waits 30 seconds after the first message and sends all new suitable vacancies in one email

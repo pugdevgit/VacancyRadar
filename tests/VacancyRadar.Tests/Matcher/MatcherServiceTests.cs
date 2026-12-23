@@ -124,7 +124,7 @@ public sealed class MatcherServiceTests(PostgresFixture database, RabbitMqFixtur
     private Task CollectAsync(params Vacancy[] vacancies) =>
         new VacancyCollector(
             [new FixedSource(vacancies)], new VacancyRepository(_db),
-            new RabbitMqPublisher(_connection, Options.Create(rabbit.Settings)),
+            new Outbox(_db, new RabbitMqPublisher(_connection, Options.Create(rabbit.Settings)), NullLogger<Outbox>.Instance),
             NullLogger<VacancyCollector>.Instance).RunAsync(Ct);
 
     private static Vacancy TestVacancy(string id) => TestVacancies.Create(id, DateTimeOffset.UtcNow);

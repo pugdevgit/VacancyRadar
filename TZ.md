@@ -1,3 +1,4 @@
+| `outbox` | id, type, payload (`jsonb`), created_at; messages that RabbitMQ has not confirmed yet, normally empty | 3 |
 | `last_collection` | started_at; at most one row: when the sites were last read | 3 |
 # VacancyRadar — Technical Specification
 
@@ -59,7 +60,9 @@ RSS ──► Collector ──► PostgreSQL
 - RabbitMQ runs in Docker with the management panel at `http://localhost:15672`. Messages are kept on disk and survive a restart. The default user `guest` is used while the ports are open only on `localhost`; a server (stage 6) needs its own user and password.
 - Services use the official `RabbitMQ.Client`, without a framework on top of it: confirmations, retries and the dead-letter queue are visible in the code. The library is used only in Infrastructure; `Core` has only the messages and the ports for sending and handling them.
 - A message holds only ids, one message per vacancy: the data is read from the database, so it is always current, and one bad vacancy does not hold up the others.
-- The database stays the source of truth. Collector sends messages after the vacancies are saved, Matcher after the scores are saved.
+- The database stays the source of truth. Matcher sends messages after the scores are saved; if it stops in between, the message that caused the scoring comes again.
+- Collector has no such message, so it uses an outbox: the message is saved to the table `outbox` in the same transaction as the vacancy. Collector sends the outbox right after a run and checks it every 10 seconds. A row is deleted only after RabbitMQ has confirmed the message, so a message may be sent twice but is not lost.
+- Every consumer must be ready for a repeated message. Matcher writes the same score again, Notifier finds nothing unsent; no list of handled messages is needed.
 - Matcher scores the vacancy named in a message for every filter, also when it already has a score: a repeated message may mean that the first attempt stopped before Notifier was told. Matcher also looks for vacancies without an up-to-date score at startup and every 30 minutes: this covers a changed filter and a lost message.
 - For Notifier a message is only a signal: it waits 30 seconds after the first one, then sends everything unsent from the database in one email. It also checks the database at startup and every 30 minutes: this covers a lost message and a mail server that was down. Only one Notifier may run at a time.
 - Each consumer has its own durable quorum queue. A failed message is retried by RabbitMQ itself with a growing delay (30 seconds, then a minute and so on, about 20 minutes in total); after 10 failures it goes to a dead-letter queue and waits there for a person.

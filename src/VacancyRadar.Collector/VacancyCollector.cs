@@ -8,20 +8,19 @@ namespace VacancyRadar.Collector;
 public sealed record CollectionSummary(int Fetched, int Inserted, int FailedSources);
 
 /// <summary>
-/// One collection run: reads every source, saves new vacancies and tells the matcher about them.
+/// One collection run: reads every source, saves new vacancies together with the messages for the matcher, and sends the messages.
 /// It knows nothing about timers, so it is tested without waiting. A failing source is logged and does not stop the others.
 /// </summary>
 public sealed class VacancyCollector(
     IEnumerable<IVacancySource> sources,
     IVacancyRepository repository,
-    IMessagePublisher publisher,
+    IOutbox outbox,
     ILogger<VacancyCollector> logger)
 {
     public async Task<CollectionSummary> RunAsync(CancellationToken ct)
     {
         var stopwatch = Stopwatch.StartNew();
-        int fetched = 0, failed = 0;
-        var inserted = new List<VacancyCollected>();
+        int fetched = 0, inserted = 0, failed = 0;
 
         foreach (var source in sources)
         {
@@ -30,7 +29,7 @@ public sealed class VacancyCollector(
                 var vacancies = await source.FetchAsync(ct);
                 var added = await repository.AddNewAsync(vacancies, ct);
                 fetched += vacancies.Count;
-                inserted.AddRange(added.Select(id => new VacancyCollected(id)));
+                inserted += added.Count;
 
                 logger.LogInformation(
                     "Collected {Source}: {Fetched} fetched, {Inserted} new, {Existing} already stored",
@@ -46,11 +45,22 @@ public sealed class VacancyCollector(
 
         logger.LogInformation(
             "Collection run finished in {ElapsedMs} ms: {Fetched} fetched, {Inserted} new, {FailedSources} sources failed",
-            stopwatch.ElapsedMilliseconds, fetched, inserted.Count, failed);
+            stopwatch.ElapsedMilliseconds, fetched, inserted, failed);
 
-        // After everything is saved: an error here loses only the messages, and the matcher then finds
-        // the vacancies with its own check of the database.
-        await publisher.PublishAsync(inserted, ct);
-        return new CollectionSummary(fetched, inserted.Count, failed);
+        await SendMessagesAsync(ct);
+        return new CollectionSummary(fetched, inserted, failed);
+    }
+
+    private async Task SendMessagesAsync(CancellationToken ct)
+    {
+        try
+        {
+            await outbox.SendAsync<VacancyCollected>(ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            // Nothing is lost: the messages were saved with the vacancies, and OutboxWorker sends them later.
+            logger.LogWarning(ex, "Messages were not sent; they stay in the outbox");
+        }
     }
 }

@@ -4,7 +4,6 @@ using Microsoft.Extensions.Options;
 using VacancyRadar.Collector;
 using VacancyRadar.Core.Messaging;
 using VacancyRadar.Core.Vacancies;
-using VacancyRadar.Tests.Support;
 
 namespace VacancyRadar.Tests.Collector;
 
@@ -65,7 +64,7 @@ public class CollectorWorkerTests
     {
         var source = new CountingSource();
         var limiter = new FakeLimiter(TimeSpan.FromMilliseconds(900), null);
-        using var provider = BuildProvider(source, limiter: limiter);
+        using var provider = BuildProvider(source, limiter);
         using var worker = CreateWorker(provider, runOnStartup: true);
 
         await worker.StartAsync(Ct);
@@ -79,32 +78,30 @@ public class CollectorWorkerTests
         Assert.Equal(1, source.Fetches);
     }
 
-    [Theory]
-    [InlineData(true)] // the database is down, so the sites must not be read
-    [InlineData(false)] // RabbitMQ is down
-    public async Task Failed_run_is_followed_by_the_next_one(bool limiterFails)
+    /// <summary>While the database is down, the sites must not be read.</summary>
+    [Fact]
+    public async Task Failed_run_is_followed_by_the_next_one()
     {
         var source = new CountingSource();
-        var limiter = new FakeLimiter(null, null) { FailFirst = limiterFails };
-        using var provider = BuildProvider(source, new RecordingPublisher { IsDown = !limiterFails }, limiter);
+        var limiter = new FakeLimiter(null, null) { FailFirst = true };
+        using var provider = BuildProvider(source, limiter);
         using var worker = CreateWorker(provider, runOnStartup: true);
 
         await worker.StartAsync(Ct);
         await limiter.UntilAskedAsync(3);
         await worker.StopAsync(Ct);
 
-        Assert.Equal(limiterFails ? 1 : 2, source.Fetches);
+        Assert.Equal(1, source.Fetches);
     }
 
-    private static ServiceProvider BuildProvider(
-        CountingSource source, RecordingPublisher? publisher = null, FakeLimiter? limiter = null)
+    private static ServiceProvider BuildProvider(CountingSource source, FakeLimiter? limiter = null)
     {
         var services = new ServiceCollection().AddLogging();
         services.AddSingleton<IVacancySource>(source);
         services.AddSingleton<IVacancyRepository, NoOpRepository>();
         services.AddSingleton<ICollectionLimiter>(limiter ?? new FakeLimiter([null]));
         services.AddScoped<VacancyCollector>();
-        services.AddSingleton<IMessagePublisher>(publisher ?? new RecordingPublisher());
+        services.AddSingleton<IOutbox, NoOpOutbox>();
         return services.BuildServiceProvider();
     }
 
@@ -162,6 +159,11 @@ public class CollectorWorkerTests
                 await Task.Delay(10, timeout.Token);
             }
         }
+    }
+
+    private sealed class NoOpOutbox : IOutbox
+    {
+        public Task<int> SendAsync<T>(CancellationToken ct) where T : notnull => Task.FromResult(0);
     }
 
     private sealed class NoOpRepository : IVacancyRepository

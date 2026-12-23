@@ -40,6 +40,18 @@ public class CollectorConfigurationTests
         Assert.Contains("Collector:Interval", error.Message);
     }
 
+    [Theory]
+    [InlineData("00:00:00")]
+    [InlineData("10")] // 10 days, not 10 seconds
+    public void Wrong_outbox_interval_is_rejected(string value)
+    {
+        using var provider = Build(interval: null, outboxInterval: value);
+
+        var error = Assert.Throws<OptionsValidationException>(
+            () => provider.GetRequiredService<IOptions<CollectorOptions>>().Value);
+        Assert.Contains("Collector:OutboxInterval", error.Message);
+    }
+
     [Fact]
     public async Task Everything_the_worker_needs_is_registered()
     {
@@ -50,7 +62,10 @@ public class CollectorConfigurationTests
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<VacancyCollector>());
         Assert.IsType<RabbitMqPublisher>(provider.GetRequiredService<IMessagePublisher>());
         Assert.NotEmpty(scope.ServiceProvider.GetServices<IVacancySource>());
-        Assert.Contains(provider.GetServices<IHostedService>(), s => s is CollectorWorker);
+        Assert.IsType<Outbox>(scope.ServiceProvider.GetRequiredService<IOutbox>());
+        var hosted = provider.GetServices<IHostedService>().ToArray();
+        Assert.Contains(hosted, s => s is CollectorWorker);
+        Assert.Contains(hosted, s => s is OutboxWorker);
     }
 
     [Fact]
@@ -75,11 +90,12 @@ public class CollectorConfigurationTests
         Assert.True(options.Interval >= CollectorOptions.MinimumInterval);
     }
 
-    private static ServiceProvider Build(string? interval)
+    private static ServiceProvider Build(string? interval, string outboxInterval = "00:00:10")
     {
         var settings = new Dictionary<string, string?>
         {
             ["ConnectionStrings:VacancyRadar"] = DummyConnectionString,
+            ["Collector:OutboxInterval"] = outboxInterval,
             ["Sources:Djinni:FeedUrl"] = "https://djinni.co/jobs/rss/?primary_keyword=.NET",
             ["Sources:Dou:FeedUrl"] = "https://jobs.dou.ua/vacancies/feeds/?category=.NET",
         };

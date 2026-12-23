@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using VacancyRadar.Core.Messaging;
 using VacancyRadar.Core.Vacancies;
+using VacancyRadar.Infrastructure.Messaging;
 
 namespace VacancyRadar.Infrastructure.Persistence;
 
@@ -32,8 +34,11 @@ public sealed class VacancyRepository(VacancyRadarDbContext db) : IVacancyReposi
         // Npgsql writes timestamptz only from UTC values; the instant stays the same.
         var publishedAt = vacancies.Select(v => v.PublishedAt.ToUniversalTime()).ToArray();
 
+        // The ids of the new vacancies are needed for the messages, so these are two statements in one transaction.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
         // RETURNING gives only the inserted rows, not those skipped as duplicates. "Value" is the column name EF expects.
-        return await db.Database.SqlQuery<long>(
+        var added = await db.Database.SqlQuery<long>(
             $"""
             INSERT INTO vacancies (source, external_id, url, title, company, location, salary, description, published_at)
             SELECT * FROM unnest(
@@ -44,5 +49,9 @@ public sealed class VacancyRepository(VacancyRadarDbContext db) : IVacancyReposi
             RETURNING id AS "Value"
             """)
             .ToListAsync(ct);
+
+        await Outbox.AddAsync(db, added.Select(id => new VacancyCollected(id)).ToArray(), ct);
+        await transaction.CommitAsync(ct);
+        return added;
     }
 }
