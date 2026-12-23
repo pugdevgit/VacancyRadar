@@ -24,7 +24,7 @@ it collects vacancies on its own, selects suitable ones and sends them by email,
 - PostgreSQL, RabbitMQ (from stage 3) and Keycloak (from stage 4) — in Docker.
 - Emails during development and in tests go to Mailpit, an SMTP server in Docker that delivers nothing and shows every message at `http://localhost:8025`.
 - During development, the services run from Rider; infrastructure runs in Docker. The container of the same service must be stopped then, otherwise two Collectors read the sites and two Notifiers may send the same email.
-- For demos and permanent operation, everything starts with `docker compose up -d`: PostgreSQL, migrations, RabbitMQ, Mailpit, Api, Collector and Notifier. Emails go to Mailpit until a real mail server is set in `.env`.
+- For demos and permanent operation, everything starts with `docker compose up -d`: PostgreSQL, migrations, RabbitMQ, Mailpit, Api, Collector, Matcher and Notifier. Emails go to Mailpit until a real mail server is set in `.env`.
 - Each service has its own Dockerfile with two stages: the SDK image builds, a small runtime image without a shell runs the program as a non-root user.
 - Package and image versions are pinned (`Directory.Packages.props`, image tags).
 
@@ -58,10 +58,12 @@ RSS ──► Collector ──► PostgreSQL
 - RabbitMQ runs in Docker with the management panel at `http://localhost:15672`. Messages are kept on disk and survive a restart. The default user `guest` is used while the ports are open only on `localhost`; a server (stage 6) needs its own user and password.
 - Services use the official `RabbitMQ.Client`, without a framework on top of it: confirmations, retries and the dead-letter queue are visible in the code. The library is used only in Infrastructure; `Core` has only the messages and the ports for sending and handling them.
 - A message holds only ids, one message per vacancy: the data is read from the database, so it is always current, and one bad vacancy does not hold up the others.
-- The database stays the source of truth. Matcher also looks for vacancies without an up-to-date score every 30 minutes: this covers a changed filter and a lost message.
+- The database stays the source of truth. Collector sends messages after the vacancies are saved, Matcher after the scores are saved.
+- Matcher scores the vacancy named in a message for every filter, also when it already has a score: a repeated message may mean that the first attempt stopped before Notifier was told. Matcher also looks for vacancies without an up-to-date score at startup and every 30 minutes: this covers a changed filter and a lost message.
 - For Notifier a message is only a signal: it waits 30 seconds after the first one, then sends everything unsent from the database in one email. It also checks the database at startup and every 30 minutes: this covers a lost message and a mail server that was down. Only one Notifier may run at a time.
 - Each consumer has its own durable quorum queue. A failed message is retried by RabbitMQ itself with a growing delay (30 seconds, then a minute and so on, about 20 minutes in total); after 10 failures it goes to a dead-letter queue and waits there for a person.
 - A message counts as sent only after RabbitMQ has confirmed it. Sender and receiver both create the queues, so the order in which services start does not matter.
+- Reading and sending use separate connections. A stopping service finishes the current message and starts no other: the rest returns to the queue.
 - All services share one database (an intentional simplification).
 
 ### Repository structure
@@ -162,7 +164,7 @@ EF Core is used for regular operations, Dapper for search and reports.
 - An English level (A1–C2) counts only next to the word "English". Level names are converted: Intermediate is B1, Upper-Intermediate B2, Advanced and Fluent C1; from "B1/B2" the lower one is taken. "Good English" names no level, so the value is unknown.
 - If a value cannot be determined, the vacancy is not discarded but flagged.
 - Reasons are stored for every score, so it is clear why a vacancy passed or failed.
-- Vacancies are scored after every collection run: those without a score, and those scored with an older version of the filter. A vacancy that was already sent by email is never scored again.
+- A new vacancy is scored as soon as the message about it comes. At startup and every 30 minutes all vacancies without a score and those scored with an older version of the filter are scored too, so a changed filter applies within 30 minutes. A vacancy that was already sent by email is never scored again.
 - Only vacancies published within the last 7 days are scored (`Matching:MaxVacancyAgeDays`, read again on every run). After a filter change this keeps old vacancies out of the email and limits the work.
 
 ### Emails
@@ -237,7 +239,7 @@ Read endpoints query `DbContext` directly with a projection to the response (no 
 - Concurrent writes: several threads save the same vacancy at the same time; one row remains in the database.
 - Integration: PostgreSQL in Testcontainers with the same migrations, applied by the same Flyway image as in Docker Compose. Api endpoints are tested through `WebApplicationFactory` (Microsoft.AspNetCore.Mvc.Testing) against that database.
 - Emails: the real SMTP code sends to Mailpit in Testcontainers, the same image as in Docker Compose.
-- Messages: the real code talks to RabbitMQ in Testcontainers, the same image as in Docker Compose; the tests also restart the server, delete a queue and stop a consumer in the middle of a message. The whole way from a scored vacancy to an email in Mailpit is tested with the real Notifier.
+- Messages: the real code talks to RabbitMQ in Testcontainers, the same image as in Docker Compose; the tests also restart the server, delete a queue and stop a consumer in the middle of a message. The whole way from a scored vacancy to an email in Mailpit is tested with the real Notifier, and the way from a collected vacancy to the message for Notifier with the real Matcher.
 - Test feeds in the repository are fictional. Copies of real feeds are kept only locally, in a folder listed in `.gitignore`.
 
 ## 11. Out of scope

@@ -22,6 +22,7 @@ public class DependencyTests
                 "VacancyRadar.Infrastructure",
                 "VacancyRadar.Api",
                 "VacancyRadar.Collector",
+                "VacancyRadar.Matcher",
                 "VacancyRadar.Notifier",
                 "Microsoft.EntityFrameworkCore",
                 "Npgsql",
@@ -45,6 +46,7 @@ public class DependencyTests
             .HaveDependencyOnAny(
                 "VacancyRadar.Api",
                 "VacancyRadar.Collector",
+                "VacancyRadar.Matcher",
                 "VacancyRadar.Notifier")
             .GetResult();
 
@@ -55,10 +57,11 @@ public class DependencyTests
     [Theory]
     [InlineData("VacancyRadar.Api")]
     [InlineData("VacancyRadar.Collector")]
+    [InlineData("VacancyRadar.Matcher")]
     [InlineData("VacancyRadar.Notifier")]
     public void Services_do_not_depend_on_each_other(string service)
     {
-        string[] services = ["VacancyRadar.Api", "VacancyRadar.Collector", "VacancyRadar.Notifier"];
+        string[] services = ["VacancyRadar.Api", "VacancyRadar.Collector", "VacancyRadar.Matcher", "VacancyRadar.Notifier"];
 
         var result = Types.InAssembly(Assembly.Load(service))
             .ShouldNot()

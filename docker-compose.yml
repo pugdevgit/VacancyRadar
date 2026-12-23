@@ -111,6 +111,21 @@ services:
       ConnectionStrings__VacancyRadar: Host=postgres;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
       RabbitMq__Host: rabbitmq
 
+  # Scores new vacancies as soon as Collector has saved them.
+  matcher:
+    build:
+      context: .
+      dockerfile: src/VacancyRadar.Matcher/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      flyway:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__VacancyRadar: Host=postgres;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      RabbitMq__Host: rabbitmq
+
   # Sends the emails. Only one may run at a time, otherwise the same email may come twice:
   # stop this one before running Notifier from Rider: docker compose stop notifier
   notifier:

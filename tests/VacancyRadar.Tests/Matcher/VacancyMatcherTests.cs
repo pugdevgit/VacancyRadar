@@ -2,15 +2,15 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
-using VacancyRadar.Collector;
 using VacancyRadar.Core.Messaging;
 using VacancyRadar.Core.Scoring;
 using VacancyRadar.Core.Vacancies;
 using VacancyRadar.Infrastructure.Persistence;
+using VacancyRadar.Matcher;
 using VacancyRadar.Tests.Support;
 using VacancyRadar.Tests.Support.Database;
 
-namespace VacancyRadar.Tests.Collector;
+namespace VacancyRadar.Tests.Matcher;
 
 /// <summary>
 /// Which vacancies are scored and when is decided by SQL, so these tests use a real PostgreSQL.
@@ -255,6 +255,62 @@ public sealed class VacancyMatcherTests(PostgresFixture database) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task Message_scores_only_its_vacancy_for_every_user()
+    {
+        await SaveFilterAsync(DotNet);
+        await SaveFilterAsync(Go, "other@example.com");
+        await AddVacanciesAsync(TestVacancies.Create("1"), TestVacancies.Create("2"));
+
+        Assert.Equal(new MatchingSummary(Scored: 2, Passed: 1), await ScoreAsync(2));
+
+        Assert.Equal([(1, 10), (2, 0)], (await ReadMatchesAsync()).Select(m => (m.TenantId, m.Score)));
+        Assert.Equal<object>([new VacancyMatched(TenantId: 1, VacancyId: 2)], _publisher.Sent);
+    }
+
+    /// <summary>The score is saved by the first attempt, so without scoring again the notifier would never be told.</summary>
+    [Fact]
+    public async Task Message_that_comes_again_after_an_error_tells_the_notifier()
+    {
+        await SaveFilterAsync(DotNet);
+        await AddVacanciesAsync(TestVacancies.Create("1"));
+        _publisher.IsDown = true;
+        await Assert.ThrowsAsync<TimeoutException>(() => ScoreAsync(1));
+
+        _publisher.IsDown = false;
+        await ScoreAsync(1);
+
+        Assert.Equal<object>([new VacancyMatched(1, 1)], _publisher.Sent);
+        Assert.Single(await ReadMatchesAsync());
+    }
+
+    [Fact]
+    public async Task Message_about_a_vacancy_that_was_sent_changes_nothing()
+    {
+        await SaveFilterAsync(DotNet);
+        await AddVacanciesAsync(TestVacancies.Create("1"));
+        await RunAsync();
+        await ExecuteAsync("UPDATE matches SET notified_at = now()");
+        _publisher.Sent.Clear();
+        await SaveFilterAsync(Go);
+
+        Assert.Equal(new MatchingSummary(0, 0), await ScoreAsync(1));
+
+        Assert.Empty(_publisher.Sent);
+        Assert.Equal(10, Assert.Single(await ReadMatchesAsync()).Score);
+    }
+
+    [Fact]
+    public async Task Message_about_an_old_or_unknown_vacancy_is_skipped()
+    {
+        await SaveFilterAsync(DotNet);
+        await AddVacanciesAsync(TestVacancies.Create("1", Now.AddDays(-7).AddSeconds(-1)));
+
+        Assert.Equal(new MatchingSummary(0, 0), await ScoreAsync(1));
+        Assert.Equal(new MatchingSummary(0, 0), await ScoreAsync(999));
+        Assert.Empty(_publisher.Sent);
+    }
+
+    [Fact]
     public async Task Filter_is_read_back_with_all_fields()
     {
         var filter = new VacancyFilter(
@@ -270,10 +326,15 @@ public sealed class VacancyMatcherTests(PostgresFixture database) : IAsyncLifeti
             filter with { Keywords = stored.Keywords, StopWords = stored.StopWords }, stored);
     }
 
-    private Task<MatchingSummary> RunAsync(int maxAgeDays = 7) =>
-        new VacancyMatcher(
+    private Task<MatchingSummary> RunAsync(int maxAgeDays = 7) => CreateMatcher(maxAgeDays).ScoreOutdatedAsync(Ct);
+
+    /// <summary>What happens when the message about a new vacancy comes.</summary>
+    private Task<MatchingSummary> ScoreAsync(long vacancyId) => CreateMatcher().ScoreVacancyAsync(vacancyId, Ct);
+
+    private VacancyMatcher CreateMatcher(int maxAgeDays = 7) =>
+        new(
             new FilterRepository(_db), new MatchRepository(_db), _publisher, new FixedMatchingOptions(maxAgeDays),
-            new FixedClock(), NullLogger<VacancyMatcher>.Instance).RunAsync(Ct);
+            new FixedClock(), NullLogger<VacancyMatcher>.Instance);
 
     private Task AddVacanciesAsync(params Vacancy[] vacancies) => new VacancyRepository(_db).AddNewAsync(vacancies, Ct);
 

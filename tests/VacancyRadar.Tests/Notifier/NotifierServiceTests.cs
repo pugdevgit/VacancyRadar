@@ -9,14 +9,14 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
-using VacancyRadar.Collector;
 using VacancyRadar.Core.Messaging;
 using VacancyRadar.Core.Scoring;
 using VacancyRadar.Infrastructure.Messaging;
 using VacancyRadar.Infrastructure.Persistence;
+using VacancyRadar.Matcher;
 using VacancyRadar.Notifier;
-using VacancyRadar.Tests.Collector;
 using VacancyRadar.Tests.Email;
+using VacancyRadar.Tests.Matcher;
 using VacancyRadar.Tests.Messaging;
 using VacancyRadar.Tests.Support;
 using VacancyRadar.Tests.Support.Database;
@@ -60,7 +60,7 @@ public sealed class NotifierServiceTests(PostgresFixture database, RabbitMqFixtu
     }
 
     [Fact]
-    public async Task Vacancies_scored_by_the_collector_come_in_one_email()
+    public async Task Vacancies_scored_by_the_matcher_come_in_one_email()
     {
         using var notifier = CreateNotifier();
         await notifier.StartAsync(Ct);
@@ -118,7 +118,7 @@ public sealed class NotifierServiceTests(PostgresFixture database, RabbitMqFixtu
         await new VacancyMatcher(
             new FilterRepository(_db), new MatchRepository(_db),
             new RabbitMqPublisher(_connection, Options.Create(rabbit.Settings)), new FixedMatchingOptions(maxAgeDays: 7),
-            TimeProvider.System, NullLogger<VacancyMatcher>.Instance).RunAsync(Ct);
+            TimeProvider.System, NullLogger<VacancyMatcher>.Instance).ScoreOutdatedAsync(Ct);
     }
 
     private async Task<uint> CountMessagesAsync()

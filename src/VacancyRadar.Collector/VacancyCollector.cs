@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using VacancyRadar.Core.Messaging;
 using VacancyRadar.Core.Vacancies;
 
 namespace VacancyRadar.Collector;
@@ -7,18 +8,20 @@ namespace VacancyRadar.Collector;
 public sealed record CollectionSummary(int Fetched, int Inserted, int FailedSources);
 
 /// <summary>
-/// One collection run: reads every source and saves new vacancies. It knows nothing about timers,
-/// so it is tested without waiting. A failing source is logged and does not stop the others.
+/// One collection run: reads every source, saves new vacancies and tells the matcher about them.
+/// It knows nothing about timers, so it is tested without waiting. A failing source is logged and does not stop the others.
 /// </summary>
 public sealed class VacancyCollector(
     IEnumerable<IVacancySource> sources,
     IVacancyRepository repository,
+    IMessagePublisher publisher,
     ILogger<VacancyCollector> logger)
 {
     public async Task<CollectionSummary> RunAsync(CancellationToken ct)
     {
         var stopwatch = Stopwatch.StartNew();
-        int fetched = 0, inserted = 0, failed = 0;
+        int fetched = 0, failed = 0;
+        var inserted = new List<VacancyCollected>();
 
         foreach (var source in sources)
         {
@@ -27,11 +30,11 @@ public sealed class VacancyCollector(
                 var vacancies = await source.FetchAsync(ct);
                 var added = await repository.AddNewAsync(vacancies, ct);
                 fetched += vacancies.Count;
-                inserted += added;
+                inserted.AddRange(added.Select(id => new VacancyCollected(id)));
 
                 logger.LogInformation(
                     "Collected {Source}: {Fetched} fetched, {Inserted} new, {Existing} already stored",
-                    source.Name, vacancies.Count, added, vacancies.Count - added);
+                    source.Name, vacancies.Count, added.Count, vacancies.Count - added.Count);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
@@ -43,7 +46,11 @@ public sealed class VacancyCollector(
 
         logger.LogInformation(
             "Collection run finished in {ElapsedMs} ms: {Fetched} fetched, {Inserted} new, {FailedSources} sources failed",
-            stopwatch.ElapsedMilliseconds, fetched, inserted, failed);
-        return new CollectionSummary(fetched, inserted, failed);
+            stopwatch.ElapsedMilliseconds, fetched, inserted.Count, failed);
+
+        // After everything is saved: an error here loses only the messages, and the matcher then finds
+        // the vacancies with its own check of the database.
+        await publisher.PublishAsync(inserted, ct);
+        return new CollectionSummary(fetched, inserted.Count, failed);
     }
 }

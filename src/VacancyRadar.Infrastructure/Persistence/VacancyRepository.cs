@@ -10,11 +10,11 @@ namespace VacancyRadar.Infrastructure.Persistence;
 /// </summary>
 public sealed class VacancyRepository(VacancyRadarDbContext db) : IVacancyRepository
 {
-    public async Task<int> AddNewAsync(IReadOnlyList<Vacancy> vacancies, CancellationToken ct)
+    public async Task<IReadOnlyList<long>> AddNewAsync(IReadOnlyList<Vacancy> vacancies, CancellationToken ct)
     {
         if (vacancies.Count == 0)
         {
-            return 0;
+            return [];
         }
 
         // One statement for the whole batch: the columns are passed as arrays and unnest() turns them back
@@ -32,7 +32,8 @@ public sealed class VacancyRepository(VacancyRadarDbContext db) : IVacancyReposi
         // Npgsql writes timestamptz only from UTC values; the instant stays the same.
         var publishedAt = vacancies.Select(v => v.PublishedAt.ToUniversalTime()).ToArray();
 
-        return await db.Database.ExecuteSqlAsync(
+        // RETURNING gives only the inserted rows, not those skipped as duplicates. "Value" is the column name EF expects.
+        return await db.Database.SqlQuery<long>(
             $"""
             INSERT INTO vacancies (source, external_id, url, title, company, location, salary, description, published_at)
             SELECT * FROM unnest(
@@ -40,7 +41,8 @@ public sealed class VacancyRepository(VacancyRadarDbContext db) : IVacancyReposi
                 {companies}::text[], {locations}::text[], {salaries}::text[], {descriptions}::text[],
                 {publishedAt}::timestamptz[])
             ON CONFLICT (source, external_id) DO NOTHING
-            """,
-            ct);
+            RETURNING id AS "Value"
+            """)
+            .ToListAsync(ct);
     }
 }

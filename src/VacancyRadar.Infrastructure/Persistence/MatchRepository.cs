@@ -23,11 +23,20 @@ public sealed class MatchRepository(VacancyRadarDbContext db) : IMatchRepository
             .Take(limit)
             .ToListAsync(ct);
 
-        return vacancies
-            .Select(v => new StoredVacancy(v.Id, new Vacancy(
-                v.Source, v.ExternalId, new Uri(v.Url), v.Title, v.Company, v.Location, v.Salary,
-                v.Description, v.PublishedAt)))
-            .ToArray();
+        return vacancies.Select(ToStored).ToArray();
+    }
+
+    public async Task<StoredVacancy?> GetVacancyToScoreAsync(
+        StoredFilter filter, long vacancyId, DateTimeOffset publishedSince, CancellationToken ct)
+    {
+        var vacancy = await db.Vacancies
+            .AsNoTracking()
+            .Where(v => v.Id == vacancyId && v.PublishedAt >= publishedSince)
+            .Where(v => !db.Matches.Any(m =>
+                m.TenantId == filter.TenantId && m.VacancyId == v.Id && m.NotifiedAt != null))
+            .SingleOrDefaultAsync(ct);
+
+        return vacancy is null ? null : ToStored(vacancy);
     }
 
     public async Task SaveAsync(StoredFilter filter, IReadOnlyList<VacancyMatch> matches, CancellationToken ct)
@@ -58,4 +67,7 @@ public sealed class MatchRepository(VacancyRadarDbContext db) : IMatchRepository
             """,
             ct);
     }
+
+    private static StoredVacancy ToStored(VacancyEntity v) => new(v.Id, new Vacancy(
+        v.Source, v.ExternalId, new Uri(v.Url), v.Title, v.Company, v.Location, v.Salary, v.Description, v.PublishedAt));
 }

@@ -12,6 +12,13 @@ public interface IMatchRepository
     Task<IReadOnlyList<StoredVacancy>> GetVacanciesToScoreAsync(
         StoredFilter filter, DateTimeOffset publishedSince, int limit, CancellationToken ct);
 
+    /// <summary>
+    /// Returns one vacancy, also when it already has an up-to-date score, or null when there is nothing to score:
+    /// it does not exist, is too old or was already sent to the user.
+    /// </summary>
+    Task<StoredVacancy?> GetVacancyToScoreAsync(
+        StoredFilter filter, long vacancyId, DateTimeOffset publishedSince, CancellationToken ct);
+
     /// <summary>Saves the scores, replacing older ones, except for vacancies that were already sent to the user.</summary>
     Task SaveAsync(StoredFilter filter, IReadOnlyList<VacancyMatch> matches, CancellationToken ct);
 }

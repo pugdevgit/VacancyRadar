@@ -4,7 +4,7 @@ using RabbitMQ.Client;
 namespace VacancyRadar.Infrastructure.Messaging;
 
 /// <summary>
-/// The only connection of the program: it is opened when it is needed first and again after it was lost.
+/// A connection that is opened when it is needed first and again after it was lost.
 /// The recovery built into the client is off: it covers neither the first connection nor a closed channel,
 /// so callers need their own second attempt anyway, and one mechanism is easier to understand than two.
 /// </summary>

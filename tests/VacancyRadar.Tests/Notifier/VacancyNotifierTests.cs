@@ -1,13 +1,13 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
-using VacancyRadar.Collector;
 using VacancyRadar.Core.Notifications;
 using VacancyRadar.Core.Scoring;
 using VacancyRadar.Core.Vacancies;
 using VacancyRadar.Infrastructure.Persistence;
+using VacancyRadar.Matcher;
 using VacancyRadar.Notifier;
-using VacancyRadar.Tests.Collector;
+using VacancyRadar.Tests.Matcher;
 using VacancyRadar.Tests.Support;
 using VacancyRadar.Tests.Support.Database;
 
@@ -178,7 +178,7 @@ public sealed class VacancyNotifierTests(PostgresFixture database) : IAsyncLifet
     private Task<MatchingSummary> ScoreAsync() =>
         new VacancyMatcher(
             new FilterRepository(_db), new MatchRepository(_db), new RecordingPublisher(), new FixedMatchingOptions(maxAgeDays: 7),
-            TimeProvider.System, NullLogger<VacancyMatcher>.Instance).RunAsync(Ct);
+            TimeProvider.System, NullLogger<VacancyMatcher>.Instance).ScoreOutdatedAsync(Ct);
 
     private Task<NotificationSummary> NotifyAsync(CancellationToken ct) =>
         new VacancyNotifier(

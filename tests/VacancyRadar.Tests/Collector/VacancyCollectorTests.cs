@@ -1,11 +1,15 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using VacancyRadar.Collector;
+using VacancyRadar.Core.Messaging;
 using VacancyRadar.Core.Vacancies;
+using VacancyRadar.Tests.Support;
 
 namespace VacancyRadar.Tests.Collector;
 
 public class VacancyCollectorTests
 {
+    private readonly RecordingPublisher _publisher = new();
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -60,6 +64,34 @@ public class VacancyCollectorTests
     }
 
     [Fact]
+    public async Task Matcher_is_told_only_about_new_vacancies()
+    {
+        var repository = new FakeRepository();
+        await Create(repository, new FakeSource("a", Vacancy("a", "1"))).RunAsync(Ct);
+
+        await Create(
+            repository,
+            new FakeSource("a", Vacancy("a", "1"), Vacancy("a", "2")),
+            new FakeSource("broken", new HttpRequestException("503")),
+            new FakeSource("b", Vacancy("b", "1"))).RunAsync(Ct);
+
+        Assert.Equal<object>([new VacancyCollected(1), new VacancyCollected(2), new VacancyCollected(3)], _publisher.Sent);
+    }
+
+    /// <summary>The matcher also looks into the database, so without RabbitMQ vacancies are scored later, but they are.</summary>
+    [Fact]
+    public async Task Vacancies_of_all_sources_are_saved_even_when_messages_cannot_be_sent()
+    {
+        var repository = new FakeRepository();
+        _publisher.IsDown = true;
+        var collector = Create(repository, new FakeSource("a", Vacancy("a", "1")), new FakeSource("b", Vacancy("b", "1")));
+
+        await Assert.ThrowsAsync<TimeoutException>(() => collector.RunAsync(Ct));
+
+        Assert.Equal(["a:1", "b:1"], repository.Stored);
+    }
+
+    [Fact]
     public async Task Cancellation_stops_the_run_instead_of_being_logged_as_a_failure()
     {
         using var cts = new CancellationTokenSource();
@@ -68,8 +100,8 @@ public class VacancyCollectorTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => collector.RunAsync(cts.Token));
     }
 
-    private static VacancyCollector Create(FakeRepository repository, params IVacancySource[] sources) =>
-        new(sources, repository, NullLogger<VacancyCollector>.Instance);
+    private VacancyCollector Create(FakeRepository repository, params IVacancySource[] sources) =>
+        new(sources, repository, _publisher, NullLogger<VacancyCollector>.Instance);
 
     private static Vacancy Vacancy(string source, string externalId) => new(
         source, externalId, new Uri($"https://example.test/{source}/{externalId}"), "Title",
@@ -99,32 +131,32 @@ public class VacancyCollectorTests
         }
     }
 
-    /// <summary>Behaves like the unique key in the database: a known (source, external id) is skipped.</summary>
+    /// <summary>Behaves like the unique key in the database: a known (source, external id) is skipped. Ids are 1, 2, 3.</summary>
     private sealed class FakeRepository : IVacancyRepository
     {
         public List<string> Stored { get; } = [];
 
         public Exception? Failure { get; init; }
 
-        public Task<int> AddNewAsync(IReadOnlyList<Vacancy> vacancies, CancellationToken ct)
+        public Task<IReadOnlyList<long>> AddNewAsync(IReadOnlyList<Vacancy> vacancies, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
             if (Failure is not null)
             {
-                return Task.FromException<int>(Failure);
+                return Task.FromException<IReadOnlyList<long>>(Failure);
             }
 
-            var added = 0;
+            var added = new List<long>();
             foreach (var key in vacancies.Select(v => $"{v.Source}:{v.ExternalId}"))
             {
                 if (!Stored.Contains(key))
                 {
                     Stored.Add(key);
-                    added++;
+                    added.Add(Stored.Count);
                 }
             }
 
-            return Task.FromResult(added);
+            return Task.FromResult<IReadOnlyList<long>>(added);
         }
     }
 }

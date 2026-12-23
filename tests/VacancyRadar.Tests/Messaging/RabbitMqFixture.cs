@@ -25,13 +25,21 @@ public sealed class RabbitMqFixture : IAsyncLifetime
     };
 
     /// <summary>Retries come quickly, so tests do not wait for half a minute.</summary>
+    public static RabbitMqTopology Topology { get; } = new(TimeSpan.FromMilliseconds(50));
+
     public RabbitMqConnection CreateConnection(RabbitMqOptions? settings = null) =>
-        new(Options.Create(settings ?? Settings), new RabbitMqTopology(TimeSpan.FromMilliseconds(50)));
+        new(Options.Create(settings ?? Settings), Topology);
 
     /// <summary>Deletes the queues, so every test starts without messages. The next user creates them again.</summary>
     public async Task ResetAsync()
     {
         await using var connection = CreateConnection();
+        await DeleteQueuesAsync(connection);
+    }
+
+    /// <summary>For tests with other retry settings: the settings of the connection must match those of the queues.</summary>
+    public static async Task DeleteQueuesAsync(RabbitMqConnection connection)
+    {
         await using var channel = await connection.OpenChannelAsync(null, CancellationToken.None);
         foreach (var queue in Queues)
         {

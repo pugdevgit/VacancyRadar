@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
@@ -30,7 +32,7 @@ public sealed class RabbitMqConsumerTests(RabbitMqFixture rabbit) : IAsyncLifeti
             .AddScoped<IMessageHandler<VacancyCollected>>(_ => _handler)
             .BuildServiceProvider();
         _consumer = new RabbitMqConsumer<VacancyCollected>(
-            _connection, _services.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(rabbit.Settings), RabbitMqFixture.Topology, _services.GetRequiredService<IServiceScopeFactory>(),
             NullLogger<RabbitMqConsumer<VacancyCollected>>.Instance)
         {
             ReconnectDelay = TimeSpan.FromMilliseconds(200),
@@ -132,6 +134,49 @@ public sealed class RabbitMqConsumerTests(RabbitMqFixture rabbit) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task Stopping_service_finishes_the_current_message_and_starts_no_other()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _handler.OnMessage = (_, _, _) => release.Task;
+        await PublishAsync(1, 2);
+        await _consumer.StartAsync(Ct);
+        await UntilAsync(() => _handler.Seen.Count == 1);
+
+        var stop = _consumer.StopAsync(Ct);
+        release.SetResult();
+        await stop.WaitAsync(Patience, Ct);
+
+        // Only the second message is back; the first one is confirmed, although the stop had already begun.
+        await UntilAsync(async () => await CountAsync(Route.Queue) > 0);
+        await Task.Delay(TimeSpan.FromMilliseconds(300), Ct);
+        Assert.Equal(1u, await CountAsync(Route.Queue));
+        Assert.Equal([1L], _handler.Seen);
+    }
+
+    /// <summary>With one connection for reading and sending this took 20 seconds, longer than Docker waits.</summary>
+    [Fact]
+    public async Task Handler_can_still_send_a_message_while_the_service_stops()
+    {
+        var started = new TaskCompletionSource();
+        await using var provider = new ServiceCollection()
+            .AddLogging()
+            .AddMessaging(new ConfigurationBuilder().Build())
+            .AddSingleton(Options.Create(rabbit.Settings))
+            .AddSingleton(RabbitMqFixture.Topology)
+            .AddSingleton(started)
+            .AddMessageHandler<VacancyCollected, SendingHandler>()
+            .BuildServiceProvider();
+        var reader = provider.GetServices<IHostedService>().Single(s => s is RabbitMqConsumer<VacancyCollected>);
+        await PublishAsync(1);
+        await reader.StartAsync(Ct);
+        await started.Task.WaitAsync(Patience, Ct);
+
+        await reader.StopAsync(Ct).WaitAsync(TimeSpan.FromSeconds(5), Ct);
+
+        Assert.Equal(1u, await CountAsync(RabbitMqTopology.RouteOf<VacancyMatched>().Queue));
+    }
+
+    [Fact]
     public async Task Reading_goes_on_after_a_restart_of_the_server()
     {
         await _consumer.StartAsync(Ct);
@@ -181,6 +226,17 @@ public sealed class RabbitMqConsumerTests(RabbitMqFixture rabbit) : IAsyncLifeti
         while (!await condition())
         {
             await Task.Delay(50, timeout.Token);
+        }
+    }
+
+    /// <summary>Sends when the stop has already begun and the channel of the reader is being closed.</summary>
+    private sealed class SendingHandler(IMessagePublisher publisher, TaskCompletionSource started) : IMessageHandler<VacancyCollected>
+    {
+        public async Task HandleAsync(VacancyCollected message, CancellationToken ct)
+        {
+            started.TrySetResult();
+            await Task.Delay(TimeSpan.FromMilliseconds(500), CancellationToken.None);
+            await publisher.PublishAsync([new VacancyMatched(1, message.VacancyId)], CancellationToken.None);
         }
     }
 

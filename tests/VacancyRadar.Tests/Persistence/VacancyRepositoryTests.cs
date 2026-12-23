@@ -27,8 +27,8 @@ public sealed class VacancyRepositoryTests(PostgresFixture database) : IAsyncLif
 
         var inserted = await SaveAsync(vacancy);
 
-        Assert.Equal(1, inserted);
         var stored = Assert.Single(await ReadAllAsync());
+        Assert.Equal([stored.Id], inserted);
         Assert.Equal(vacancy, ToVacancy(stored));
         Assert.NotEqual(default, stored.CollectedAt);
     }
@@ -52,7 +52,7 @@ public sealed class VacancyRepositoryTests(PostgresFixture database) : IAsyncLif
 
         var insertedAgain = await SaveAsync(feed);
 
-        Assert.Equal(0, insertedAgain);
+        Assert.Empty(insertedAgain);
         Assert.Equal(["1", "2", "3"], await ReadExternalIdsAsync());
     }
 
@@ -63,7 +63,8 @@ public sealed class VacancyRepositoryTests(PostgresFixture database) : IAsyncLif
 
         var inserted = await SaveAsync(TestVacancies.Many(5));
 
-        Assert.Equal(3, inserted);
+        // The ids of the new rows only: the matcher is told about these.
+        Assert.Equal((await ReadAllAsync()).Where(v => v.ExternalId is "3" or "4" or "5").Select(v => v.Id), inserted.Order());
         Assert.Equal(["1", "2", "3", "4", "5"], await ReadExternalIdsAsync());
     }
 
@@ -73,7 +74,7 @@ public sealed class VacancyRepositoryTests(PostgresFixture database) : IAsyncLif
         var inserted = await SaveAsync(
             TestVacancies.Create("1"), TestVacancies.Create("2"), TestVacancies.Create("1"));
 
-        Assert.Equal(2, inserted);
+        Assert.Equal(2, inserted.Count);
         Assert.Equal(["1", "2"], await ReadExternalIdsAsync());
     }
 
@@ -86,7 +87,7 @@ public sealed class VacancyRepositoryTests(PostgresFixture database) : IAsyncLif
 
         var inserted = await SaveAsync(first with { Title = "Changed title", Description = "Changed description." });
 
-        Assert.Equal(0, inserted);
+        Assert.Empty(inserted);
         Assert.Equal(first, ToVacancy(Assert.Single(await ReadAllAsync())));
     }
 
@@ -101,7 +102,7 @@ public sealed class VacancyRepositoryTests(PostgresFixture database) : IAsyncLif
         Assert.Equal(new DateTime(2026, 12, 18, 12, 30, 0, DateTimeKind.Utc), stored.PublishedAt.UtcDateTime);
     }
 
-    private async Task<int> SaveAsync(params Vacancy[] vacancies)
+    private async Task<IReadOnlyList<long>> SaveAsync(params Vacancy[] vacancies)
     {
         await using var db = CreateContext();
         return await new VacancyRepository(db).AddNewAsync(vacancies, Ct);

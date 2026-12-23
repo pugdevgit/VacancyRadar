@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 using VacancyRadar.Core.Messaging;
@@ -11,9 +12,13 @@ namespace VacancyRadar.Infrastructure.Messaging;
 /// <summary>
 /// Reads the queue of one message type and passes the messages to <see cref="IMessageHandler{T}"/> one by one.
 /// A message leaves the queue only after it was handled, so a crash in between repeats it instead of losing it.
+/// Reading has a connection of its own, not the one for sending. RabbitMQ recommends it: a server without memory blocks
+/// connections that send, but handled messages can still be confirmed. Besides, closing a channel waits for the handler and
+/// blocks the connection, so a handler that is sending a message would wait for an answer that cannot arrive.
 /// </summary>
 public sealed class RabbitMqConsumer<T>(
-    RabbitMqConnection connection,
+    IOptions<RabbitMqOptions> options,
+    RabbitMqTopology topology,
     IServiceScopeFactory scopeFactory,
     ILogger<RabbitMqConsumer<T>> logger) : BackgroundService where T : notnull
 {
@@ -23,6 +28,8 @@ public sealed class RabbitMqConsumer<T>(
     private const ushort Prefetch = 10;
 
     private static readonly string Queue = RabbitMqTopology.RouteOf<T>().Queue;
+
+    private Task _currentMessage = Task.CompletedTask;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -49,12 +56,13 @@ public sealed class RabbitMqConsumer<T>(
     /// <summary>Returns the reason when the connection was lost or RabbitMQ has cancelled the consumer.</summary>
     private async Task<string> ConsumeUntilStoppedAsync(CancellationToken ct)
     {
+        await using var connection = new RabbitMqConnection(options, topology);
         await using var channel = await connection.OpenChannelAsync(channelOptions: null, ct);
         await channel.BasicQosAsync(prefetchSize: 0, Prefetch, global: false, ct);
 
         var stopped = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var consumer = new AsyncEventingBasicConsumer(channel);
-        consumer.ReceivedAsync += (_, delivery) => HandleAsync(channel, delivery, ct);
+        consumer.ReceivedAsync += (_, delivery) => _currentMessage = HandleAsync(channel, delivery, ct);
         // Raised both when the connection is lost and when RabbitMQ cancels only this consumer,
         // for example because somebody has deleted the queue.
         consumer.UnregisteredAsync += (_, _) =>
@@ -65,11 +73,25 @@ public sealed class RabbitMqConsumer<T>(
 
         await channel.BasicConsumeAsync(Queue, autoAck: false, consumer, ct);
         logger.LogInformation("Reading {Queue}", Queue);
-        return await stopped.Task.WaitAsync(ct);
+        try
+        {
+            return await stopped.Task.WaitAsync(ct);
+        }
+        finally
+        {
+            // A message can be confirmed only while the channel is open, so the current one is finished first.
+            await _currentMessage.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
     }
 
     private async Task HandleAsync(IChannel channel, BasicDeliverEventArgs delivery, CancellationToken ct)
     {
+        if (ct.IsCancellationRequested)
+        {
+            // Sent ahead, but the service is stopping: without a confirmation the message returns to the queue.
+            return;
+        }
+
         T message;
         try
         {
@@ -97,6 +119,7 @@ public sealed class RabbitMqConsumer<T>(
             return;
         }
 
-        await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, ct);
+        // Also when the service is stopping: the work is done, so the message must not come again.
+        await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, CancellationToken.None);
     }
 }

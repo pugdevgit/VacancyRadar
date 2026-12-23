@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Options;
-using VacancyRadar.Collector;
+using VacancyRadar.Matcher;
 
-namespace VacancyRadar.Tests.Collector;
+namespace VacancyRadar.Tests.Matcher;
 
 internal sealed class FixedMatchingOptions(int maxAgeDays) : IOptionsSnapshot<MatchingOptions>
 {

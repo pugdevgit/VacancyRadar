@@ -3,7 +3,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using VacancyRadar.Collector;
 using VacancyRadar.Core.Messaging;
-using VacancyRadar.Core.Scoring;
 using VacancyRadar.Core.Vacancies;
 using VacancyRadar.Tests.Support;
 
@@ -62,32 +61,27 @@ public class CollectorWorkerTests
     }
 
     [Fact]
-    public async Task Vacancies_are_scored_after_they_are_collected()
+    public async Task Failed_run_does_not_stop_the_worker()
     {
         var source = new CountingSource();
-        var filters = new RecordingFilters(source);
-        using var provider = BuildProvider(source, filters);
+        using var provider = BuildProvider(source, new RecordingPublisher { IsDown = true });
         using var worker = CreateWorker(provider, runOnStartup: true);
 
         await worker.StartAsync(Ct);
-        var fetchesBeforeScoring = await filters.FetchesBeforeScoring.WaitAsync(TimeSpan.FromSeconds(10), Ct);
-        await worker.StopAsync(Ct);
+        await source.FirstFetch.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        await Task.Delay(TimeSpan.FromMilliseconds(300), Ct);
 
-        Assert.Equal(1, fetchesBeforeScoring);
+        Assert.False(worker.ExecuteTask!.IsCompleted);
+        await worker.StopAsync(Ct);
     }
 
-    private static ServiceProvider BuildProvider(CountingSource source, RecordingFilters? filters = null)
+    private static ServiceProvider BuildProvider(CountingSource source, RecordingPublisher? publisher = null)
     {
         var services = new ServiceCollection().AddLogging();
         services.AddSingleton<IVacancySource>(source);
         services.AddSingleton<IVacancyRepository, NoOpRepository>();
         services.AddScoped<VacancyCollector>();
-        services.AddSingleton<IFilterRepository>(filters ?? new RecordingFilters(source));
-        services.AddSingleton<IMatchRepository, NoOpMatches>();
-        services.AddSingleton(TimeProvider.System);
-        services.AddOptions<MatchingOptions>();
-        services.AddScoped<VacancyMatcher>();
-        services.AddSingleton<IMessagePublisher, RecordingPublisher>();
+        services.AddSingleton<IMessagePublisher>(publisher ?? new RecordingPublisher());
         return services.BuildServiceProvider();
     }
 
@@ -117,32 +111,7 @@ public class CollectorWorkerTests
 
     private sealed class NoOpRepository : IVacancyRepository
     {
-        public Task<int> AddNewAsync(IReadOnlyList<Vacancy> vacancies, CancellationToken ct) => Task.FromResult(0);
-    }
-
-    /// <summary>Has no filters; reading them is the first step of scoring.</summary>
-    private sealed class RecordingFilters(CountingSource source) : IFilterRepository
-    {
-        private readonly TaskCompletionSource<int> _scoring = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public Task<int> FetchesBeforeScoring => _scoring.Task;
-
-        public Task<IReadOnlyList<StoredFilter>> GetAllAsync(CancellationToken ct)
-        {
-            _scoring.TrySetResult(source.Fetches);
-            return Task.FromResult<IReadOnlyList<StoredFilter>>([]);
-        }
-
-        public Task SaveAsync(long tenantId, VacancyFilter filter, CancellationToken ct) => Task.CompletedTask;
-    }
-
-    private sealed class NoOpMatches : IMatchRepository
-    {
-        public Task<IReadOnlyList<StoredVacancy>> GetVacanciesToScoreAsync(
-            StoredFilter filter, DateTimeOffset publishedSince, int limit, CancellationToken ct) =>
-            Task.FromResult<IReadOnlyList<StoredVacancy>>([]);
-
-        public Task SaveAsync(StoredFilter filter, IReadOnlyList<VacancyMatch> matches, CancellationToken ct) =>
-            Task.CompletedTask;
+        public Task<IReadOnlyList<long>> AddNewAsync(IReadOnlyList<Vacancy> vacancies, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<long>>([]);
     }
 }

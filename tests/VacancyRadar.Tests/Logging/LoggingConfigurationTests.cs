@@ -14,6 +14,8 @@ public class LoggingConfigurationTests
     [InlineData("VacancyRadar.Api", "Development", "simple")]
     [InlineData("VacancyRadar.Collector", "Production", "json")]
     [InlineData("VacancyRadar.Collector", "Development", "simple")]
+    [InlineData("VacancyRadar.Matcher", "Production", "json")]
+    [InlineData("VacancyRadar.Matcher", "Development", "simple")]
     [InlineData("VacancyRadar.Notifier", "Production", "json")]
     [InlineData("VacancyRadar.Notifier", "Development", "simple")]
     public void Console_formatter_depends_on_environment(string project, string environment, string expectedFormatter)
@@ -26,6 +28,7 @@ public class LoggingConfigurationTests
     [Theory]
     [InlineData("VacancyRadar.Api")]
     [InlineData("VacancyRadar.Collector")]
+    [InlineData("VacancyRadar.Matcher")]
     [InlineData("VacancyRadar.Notifier")]
     public void Production_json_logs_use_utc_timestamps(string project)
     {
