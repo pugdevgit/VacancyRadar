@@ -72,6 +72,50 @@ services:
       retries: 6
       start_period: 30s
 
+  # Login (stage 4): keeps the users and their passwords, shows the login page and gives out tokens.
+  # Admin console: http://localhost:8180, user "admin".
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4
+    # The file with the realm is read only while there is no such realm in the database: later changes in it do nothing.
+    command: start --import-realm
+    restart: unless-stopped
+    depends_on:
+      flyway:
+        # Creates the schema for the tables of Keycloak.
+        condition: service_completed_successfully
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
+      KC_DB_SCHEMA: keycloak
+      KC_DB_USERNAME: ${POSTGRES_USER}
+      KC_DB_PASSWORD: ${POSTGRES_PASSWORD}
+      # The address in the browser. It is also the name of the issuer in every token.
+      KC_HOSTNAME: http://localhost:${KEYCLOAK_PORT:-8180}
+      # No certificate while the port is open only to this computer.
+      KC_HTTP_ENABLED: "true"
+      # One server, so it does not look for others.
+      KC_CACHE: local
+      KC_HEALTH_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in .env (see .env.example)}
+      # Used in the file with the realm.
+      KEYCLOAK_USER_PASSWORD: ${KEYCLOAK_USER_PASSWORD:?Set KEYCLOAK_USER_PASSWORD in .env (see .env.example)}
+      TENANT_EMAIL: ${TENANT_EMAIL}
+    # Java takes a share of this limit, without one it would be a share of the whole memory.
+    mem_limit: 1g
+    ports:
+      # Bound to localhost only: there is no HTTPS.
+      - "127.0.0.1:${KEYCLOAK_PORT:-8180}:8080"
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+    healthcheck:
+      # The image has no curl, so bash opens the connection itself.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/9000 && printf 'HEAD /health/ready HTTP/1.0\r\n\r\n' >&3 && grep -q ' 200 ' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 90s
+
   # Catches all emails during development: nothing is delivered, messages are shown at http://localhost:8025.
   mailpit:
     image: axllent/mailpit:v1.35.1

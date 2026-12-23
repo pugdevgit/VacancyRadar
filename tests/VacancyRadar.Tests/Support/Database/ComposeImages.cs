@@ -4,7 +4,7 @@ namespace VacancyRadar.Tests.Support.Database;
 
 /// <summary>
 /// Image tags for integration tests are read from docker-compose.yml, so the tests always run the same
-/// PostgreSQL, Flyway, Mailpit and RabbitMQ versions as the local environment, also after Dependabot updates them.
+/// PostgreSQL, Flyway, Mailpit, RabbitMQ and Keycloak versions as the local environment, also after Dependabot updates them.
 /// </summary>
 internal static partial class ComposeImages
 {
@@ -17,6 +17,8 @@ internal static partial class ComposeImages
     public static string Mailpit => Find("axllent/mailpit:");
 
     public static string RabbitMq => Find("rabbitmq:");
+
+    public static string Keycloak => Find("quay.io/keycloak/keycloak:");
 
     private static string Find(string prefix) =>
         Images.Value.SingleOrDefault(image => image.StartsWith(prefix, StringComparison.Ordinal))

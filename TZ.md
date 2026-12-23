@@ -26,7 +26,7 @@ it collects vacancies on its own, selects suitable ones and sends them by email,
 - PostgreSQL, RabbitMQ (from stage 3) and Keycloak (from stage 4) — in Docker.
 - Emails during development and in tests go to Mailpit, an SMTP server in Docker that delivers nothing and shows every message at `http://localhost:8025`.
 - During development, the services run from Rider; infrastructure runs in Docker. The container of the same service must be stopped then, otherwise two Notifiers may send the same email, and it is unclear which of two Collectors or Matchers gets the work.
-- For demos and permanent operation, everything starts with `docker compose up -d`: PostgreSQL, migrations, RabbitMQ, Mailpit, Api, Collector, Matcher and Notifier. Emails go to Mailpit until a real mail server is set in `.env`.
+- For demos and permanent operation, everything starts with `docker compose up -d`: PostgreSQL, migrations, RabbitMQ, Mailpit, Keycloak, Api, Collector, Matcher and Notifier. Emails go to Mailpit until a real mail server is set in `.env`.
 - Each service has its own Dockerfile with two stages: the SDK image builds, a small runtime image without a shell runs the program as a non-root user.
 - Package and image versions are pinned (`Directory.Packages.props`, image tags).
 
@@ -70,6 +70,13 @@ RSS ──► Collector ──► PostgreSQL
 - Reading and sending use separate connections. A stopping service finishes the messages its workers have begun and starts no other: it gives the rest back to the queue, where they can be taken at once. A stop does not count as a failed attempt.
 - All services share one database (an intentional simplification).
 
+### Login (from stage 4)
+- Keycloak runs in Docker at `http://localhost:8180`. It keeps users and passwords and shows the login page; VacancyRadar never sees a password, only a signed token.
+- It uses the same PostgreSQL, in the schema `keycloak`. A Flyway migration creates the schema; the tables in it belong to Keycloak, which creates and updates them itself.
+- The settings are in the repository, in `keycloak/vacancyradar-realm.json`, and are read at the first start. Later changes of the file do not reach an existing realm.
+- Programs in the browser log in with the authorization code flow and PKCE. The token is meant for the Api (`aud` is `vacancyradar-api`) and holds the email of the user. Passwords are not exchanged for tokens directly.
+- There are two test users, `owner` with the email from `TENANT_EMAIL` and `tester`. Their password is in `.env`. Nobody can register.
+
 ### Repository structure
 ```
 src/
@@ -81,6 +88,7 @@ src/
   VacancyRadar.Notifier/        stage 3
 tests/
 db/migrations/                  Flyway SQL migrations
+keycloak/                       settings of the login server, stage 4
 src/*/Dockerfile                one per service; built from the repository root
 deploy/k8s/                     stage 6
 .github/workflows/
@@ -248,6 +256,7 @@ Read endpoints query `DbContext` directly with a projection to the response (no 
 - Integration: PostgreSQL in Testcontainers with the same migrations, applied by the same Flyway image as in Docker Compose. Api endpoints are tested through `WebApplicationFactory` (Microsoft.AspNetCore.Mvc.Testing) against that database.
 - Emails: the real SMTP code sends to Mailpit in Testcontainers, the same image as in Docker Compose.
 - Messages: the real code talks to RabbitMQ in Testcontainers, the same image as in Docker Compose; the tests also restart the server, delete a queue and stop a consumer in the middle of a message. The whole way from a scored vacancy to an email in Mailpit is tested with the real Notifier, and the way from a collected vacancy to the message for Notifier with the real Matcher, also when it is stopped in the middle of the work. One more test runs Collector, Matcher and Notifier together, with fictional feeds and a local server instead of Telegram: every suitable vacancy must come exactly once by email and once in Telegram.
+- Login: Keycloak in Testcontainers, the same image as in Docker Compose, with the settings from the repository; the test goes through the login page like a browser.
 - Test feeds in the repository are fictional. Copies of real feeds are kept only locally, in a folder listed in `.gitignore`.
 
 ## 11. Out of scope

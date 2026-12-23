@@ -49,7 +49,7 @@ The code is divided into layers, and [tests](tests/VacancyRadar.Tests/Architectu
 | [Matcher](src/VacancyRadar.Matcher) | the background service that scores them |
 | [Notifier](src/VacancyRadar.Notifier) | the background service that sends emails and Telegram messages |
 
-**Built with:** .NET 10, PostgreSQL 18, RabbitMQ, EF Core, FastEndpoints, Flyway, MailKit, Docker, xUnit v3, Testcontainers, GitHub Actions.
+**Built with:** .NET 10, PostgreSQL 18, RabbitMQ, Keycloak, EF Core, FastEndpoints, Flyway, MailKit, Docker, xUnit v3, Testcontainers, GitHub Actions.
 
 ## Run it
 
@@ -88,6 +88,7 @@ on Linux and macOS write `curl` instead of `curl.exe`.
    | Vacancies | http://localhost:5080/vacancies |
    | Logs | `docker compose logs -f collector matcher notifier` |
    | Queues | http://localhost:15672, user and password `guest` |
+   | Login server (Keycloak) | http://localhost:8180, user `admin`, password from `.env`; the Api does not ask for a login yet |
 
 `docker compose down` stops everything and keeps the data.
 

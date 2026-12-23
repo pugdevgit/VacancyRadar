@@ -1,0 +1,59 @@
+{
+  "realm": "vacancyradar",
+  "displayName": "VacancyRadar",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "bruteForceProtected": true,
+  "clients": [
+    {
+      "clientId": "vacancyradar-web",
+      "name": "VacancyRadar",
+      "description": "Programs that run in the browser of the user, for now Swagger UI. They cannot keep a secret, so PKCE is required instead.",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["http://localhost:5256/swagger/oauth2-redirect.html"],
+      "webOrigins": ["http://localhost:5256"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience of the Api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "vacancyradar-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "owner",
+      "email": "${TENANT_EMAIL}",
+      "emailVerified": true,
+      "firstName": "Owner",
+      "lastName": "Test",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "${KEYCLOAK_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "tester",
+      "email": "tester@example.com",
+      "emailVerified": true,
+      "firstName": "Tester",
+      "lastName": "Test",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "${KEYCLOAK_USER_PASSWORD}", "temporary": false }]
+    }
+  ]
+}

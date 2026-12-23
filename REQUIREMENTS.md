@@ -35,7 +35,7 @@ Statuses: ⬜ not started · 🟨 in progress · ✅ done
 | ID | Requirement | How we prove it | Stage | Status | Evidence |
 |---|---|---|---|---|---|
 | N01 | FastEndpoints | the Api is built on it | 1 | ✅ | [ListVacanciesEndpoint.cs](src/VacancyRadar.Api/Features/Vacancies/ListVacancies/ListVacanciesEndpoint.cs), [GetVacancyEndpoint.cs](src/VacancyRadar.Api/Features/Vacancies/GetVacancy/GetVacancyEndpoint.cs), validation with the built-in FluentValidation; [Program.cs](src/VacancyRadar.Api/Program.cs) |
-| N02 | OIDC login | login via Keycloak | 4 | ⬜ | |
+| N02 | OIDC login | login via Keycloak | 4 | 🟨 | `keycloak` service in [docker-compose.yml](docker-compose.yml) with the realm in [vacancyradar-realm.json](keycloak/vacancyradar-realm.json): authorization code flow with PKCE, tokens only for the Api, [tested](tests/VacancyRadar.Tests/Login/RealmTests.cs) through the login page; the Api does not check the tokens yet |
 | N03 | Liquibase / Flyway | Flyway migrations | 1 | ✅ | [db/migrations](db/migrations), `flyway` service in [docker-compose.yml](docker-compose.yml) |
 | N04 | CI/CD | build, tests, images, server update | 0, 6 | 🟨 | [ci.yml](.github/workflows/ci.yml) builds, tests and builds Docker images on push and pull requests; publishing images and server update pending (stage 6) |
 | N05 | Portfolio of completed work | public repository with a README | 2, 6 | 🟨 | [README.md](README.md): purpose, diagram, how to run; final version and build badge pending (stage 6) |
