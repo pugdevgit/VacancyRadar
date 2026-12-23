@@ -29,6 +29,7 @@ public static class PersistenceServiceCollectionExtensions
 
         services.AddDbContext<VacancyRadarDbContext>(options => options.UseNpgsql(connectionString));
         services.AddScoped<IVacancyRepository, VacancyRepository>();
+        services.AddScoped<ICollectionLimiter, CollectionLimiter>();
         services.AddScoped<ITenantRepository, TenantRepository>();
         services.AddScoped<IFilterRepository, FilterRepository>();
         services.AddScoped<IMatchRepository, MatchRepository>();

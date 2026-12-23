@@ -9,8 +9,7 @@ using VacancyRadar.Tests.Support;
 namespace VacancyRadar.Tests.Collector;
 
 /// <summary>
-/// Starts the real worker with fake sources. The interval is 30 minutes, so only the startup run can happen
-/// during a test; ticks of the timer are not tested.
+/// Starts the real worker with a fake source and a fake limiter, which says when the source may be read.
 /// </summary>
 public class CollectorWorkerTests
 {
@@ -60,26 +59,50 @@ public class CollectorWorkerTests
         Assert.Equal(TaskStatus.RanToCompletion, worker.ExecuteTask.Status);
     }
 
+    /// <summary>The program was restarted soon after a run.</summary>
     [Fact]
-    public async Task Failed_run_does_not_stop_the_worker()
+    public async Task Run_waits_for_the_rest_of_the_interval()
     {
         var source = new CountingSource();
-        using var provider = BuildProvider(source, new RecordingPublisher { IsDown = true });
+        var limiter = new FakeLimiter(TimeSpan.FromMilliseconds(900), null);
+        using var provider = BuildProvider(source, limiter: limiter);
         using var worker = CreateWorker(provider, runOnStartup: true);
 
         await worker.StartAsync(Ct);
-        await source.FirstFetch.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        await limiter.UntilAskedAsync(1);
         await Task.Delay(TimeSpan.FromMilliseconds(300), Ct);
+        Assert.Equal(0, source.Fetches);
 
-        Assert.False(worker.ExecuteTask!.IsCompleted);
+        await source.FirstFetch.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        await limiter.UntilAskedAsync(3);
         await worker.StopAsync(Ct);
+        Assert.Equal(1, source.Fetches);
     }
 
-    private static ServiceProvider BuildProvider(CountingSource source, RecordingPublisher? publisher = null)
+    [Theory]
+    [InlineData(true)] // the database is down, so the sites must not be read
+    [InlineData(false)] // RabbitMQ is down
+    public async Task Failed_run_is_followed_by_the_next_one(bool limiterFails)
+    {
+        var source = new CountingSource();
+        var limiter = new FakeLimiter(null, null) { FailFirst = limiterFails };
+        using var provider = BuildProvider(source, new RecordingPublisher { IsDown = !limiterFails }, limiter);
+        using var worker = CreateWorker(provider, runOnStartup: true);
+
+        await worker.StartAsync(Ct);
+        await limiter.UntilAskedAsync(3);
+        await worker.StopAsync(Ct);
+
+        Assert.Equal(limiterFails ? 1 : 2, source.Fetches);
+    }
+
+    private static ServiceProvider BuildProvider(
+        CountingSource source, RecordingPublisher? publisher = null, FakeLimiter? limiter = null)
     {
         var services = new ServiceCollection().AddLogging();
         services.AddSingleton<IVacancySource>(source);
         services.AddSingleton<IVacancyRepository, NoOpRepository>();
+        services.AddSingleton<ICollectionLimiter>(limiter ?? new FakeLimiter([null]));
         services.AddScoped<VacancyCollector>();
         services.AddSingleton<IMessagePublisher>(publisher ?? new RecordingPublisher());
         return services.BuildServiceProvider();
@@ -88,7 +111,10 @@ public class CollectorWorkerTests
     private static CollectorWorker CreateWorker(ServiceProvider provider, bool runOnStartup) => new(
         provider.GetRequiredService<IServiceScopeFactory>(),
         Options.Create(new CollectorOptions { RunOnStartup = runOnStartup }),
-        NullLogger<CollectorWorker>.Instance);
+        NullLogger<CollectorWorker>.Instance)
+    {
+        RetryDelay = TimeSpan.FromMilliseconds(50),
+    };
 
     private sealed class CountingSource : IVacancySource
     {
@@ -106,6 +132,35 @@ public class CollectorWorkerTests
             Interlocked.Increment(ref _fetches);
             _firstFetch.TrySetResult();
             return Task.FromResult<IReadOnlyList<Vacancy>>([]);
+        }
+    }
+
+    /// <summary>Gives the answers one by one (null allows a run), then only tells to wait.</summary>
+    private sealed class FakeLimiter(params TimeSpan?[] answers) : ICollectionLimiter
+    {
+        private int _asked;
+
+        public bool FailFirst { get; init; }
+
+        public Task<TimeSpan?> TryStartAsync(TimeSpan interval, CancellationToken ct)
+        {
+            var index = Interlocked.Increment(ref _asked) - 1;
+            if (index == 0 && FailFirst)
+            {
+                throw new InvalidOperationException("Database is down");
+            }
+
+            return Task.FromResult(index < answers.Length ? answers[index] : interval);
+        }
+
+        public async Task UntilAskedAsync(int times)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            while (Volatile.Read(ref _asked) < times)
+            {
+                await Task.Delay(10, timeout.Token);
+            }
         }
     }
 

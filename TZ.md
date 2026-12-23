@@ -1,3 +1,4 @@
+| `last_collection` | started_at; at most one row: when the sites were last read | 3 |
 # VacancyRadar — Technical Specification
 
 Working title; it can be changed.
@@ -23,7 +24,7 @@ it collects vacancies on its own, selects suitable ones and sends them by email,
 - .NET 10 (LTS), C#.
 - PostgreSQL, RabbitMQ (from stage 3) and Keycloak (from stage 4) — in Docker.
 - Emails during development and in tests go to Mailpit, an SMTP server in Docker that delivers nothing and shows every message at `http://localhost:8025`.
-- During development, the services run from Rider; infrastructure runs in Docker. The container of the same service must be stopped then, otherwise two Collectors read the sites and two Notifiers may send the same email.
+- During development, the services run from Rider; infrastructure runs in Docker. The container of the same service must be stopped then, otherwise two Notifiers may send the same email, and it is unclear which of two Collectors or Matchers gets the work.
 - For demos and permanent operation, everything starts with `docker compose up -d`: PostgreSQL, migrations, RabbitMQ, Mailpit, Api, Collector, Matcher and Notifier. Emails go to Mailpit until a real mail server is set in `.env`.
 - Each service has its own Dockerfile with two stages: the SDK image builds, a small runtime image without a shell runs the program as a non-root user.
 - Package and image versions are pinned (`Directory.Packages.props`, image tags).
@@ -118,7 +119,7 @@ public interface IVacancySource
 Vacancy texts are in Ukrainian, Russian or English. This matters for scoring rules (stage 2), database collation and full-text search (stage 5).
 
 ### Rules for accessing sites
-- No more than once every 30 minutes, with a clear `User-Agent`.
+- No more than once every 30 minutes, with a clear `User-Agent`. The time of the last reading is kept in the database, so the rule also holds after a restart and when two Collectors run by mistake: a Collector that starts too early waits for the rest of the time.
 - In early stages, RSS only; vacancy pages are not opened.
 - Check the site's rules before reading pages.
 - Feed URLs are set in configuration.

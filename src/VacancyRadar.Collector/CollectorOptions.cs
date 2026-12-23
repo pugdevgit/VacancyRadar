@@ -10,12 +10,12 @@ public sealed class CollectorOptions
     /// </summary>
     public static readonly TimeSpan MinimumInterval = TimeSpan.FromMinutes(30);
 
-    /// <summary>Time between collection runs.</summary>
+    /// <summary>The shortest time between two collection runs, also when the program was restarted in between.</summary>
     public TimeSpan Interval { get; set; } = MinimumInterval;
 
     /// <summary>
-    /// Whether the first run starts right after startup. Off in Development, so restarting the app while
-    /// debugging does not read the site each time; the first run then waits one interval.
+    /// Whether the first run starts right after startup, if the interval since the last one is over.
+    /// Off in Development, so debugging does not read the sites by accident; the first run then waits one interval.
     /// </summary>
     public bool RunOnStartup { get; set; } = true;
 }

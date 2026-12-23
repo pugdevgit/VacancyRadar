@@ -26,7 +26,7 @@ flowchart LR
     flyway[Flyway] -->|migrations| db
 ```
 
-- **Collector** runs every 30 minutes. It reads the feeds, saves new vacancies and sends a message about each one.
+- **Collector** runs every 30 minutes, also when it was restarted in between. It reads the feeds, saves new vacancies and sends a message about each one.
 - **Matcher** scores a new vacancy as soon as its message comes and sends a message if it suits you. Every 30 minutes
   it also looks for vacancies without an up-to-date score, so a changed filter applies to those already collected.
 - **Notifier** waits 30 seconds after the first message and sends all new suitable vacancies in one email.
@@ -123,8 +123,8 @@ dotnet run --project src/VacancyRadar.Api
 ```
 
 Swagger UI is then at http://localhost:5256/swagger. Collector, Matcher and Notifier need only the connection string.
-Stop the container of the same service first, for example `docker compose stop collector`: two Collectors read the sites twice,
-and two Notifiers may send the same email twice.
+Stop the container of the same service first, for example `docker compose stop notifier`: two Notifiers may send the same email twice,
+and of two Collectors or Matchers you do not know which one gets the work.
 
 ## Intentional simplifications
 
@@ -145,7 +145,6 @@ The project follows KISS: something is added when it is needed. This is what was
 | If the program stops right after sending, the email comes again | A repeated email is better than a lost vacancy ([D27](docs/decisions.md#d27-send-first-then-mark-as-sent)) | stage 3 |
 | Bounced emails are not tracked | The only recipient is the owner of the program | – |
 | Applications have no history of statuses and cannot be deleted | The current status is enough for a personal list | – |
-| Collector reads the sites every time it starts | Restarts are rare; frequent ones could break the rule of one request in 30 minutes | – |
 
 ## More
 

@@ -42,7 +42,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         await using var connection = new NpgsqlConnection(ConnectionString);
         await connection.OpenAsync();
         // CASCADE also empties filters, matches and applications, which reference these tables.
-        await using var command = new NpgsqlCommand("TRUNCATE vacancies, tenants RESTART IDENTITY CASCADE", connection);
+        await using var command = new NpgsqlCommand("TRUNCATE vacancies, tenants, last_collection RESTART IDENTITY CASCADE", connection);
         await command.ExecuteNonQueryAsync();
     }
 

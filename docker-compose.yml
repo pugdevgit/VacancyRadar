@@ -95,7 +95,7 @@ services:
       # Bound to localhost only: the Api has no login until stage 4.
       - "127.0.0.1:${API_PORT:-5080}:8080"
 
-  # Reads the sites right after it starts, then every 30 minutes.
+  # Reads the sites every 30 minutes. A restart does not break this rule: the time of the last reading is in the database.
   # Stop it before running Collector from Rider: docker compose stop collector
   collector:
     build:
