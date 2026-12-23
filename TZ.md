@@ -143,12 +143,12 @@ The same vacancy published on two sites is stored as two rows; cross-source dupl
 | `vacancies` | id, source, external_id, url, title, company?, location?, salary?, description, published_at, collected_at; unique(source, external_id) | 1 |
 | `tenants` | id, email (unique, case-insensitive) | 2 |
 | `filters` | tenant_id (one filter per user), keywords and stop words (`jsonb`: word → points), work format?, city?, English level?, experience?, threshold | 2 |
-| `matches` | tenant_id, vacancy_id, score, passed, reasons and requirements (`jsonb`), filter_updated_at (the version of the filter it was scored with), scored_at, notified_at?; one row per user and vacancy | 2 |
+| `matches` | tenant_id, vacancy_id, score, passed, reasons and requirements (`jsonb`), filter_updated_at (the version of the filter it was scored with), scored_at, notified_at? (email), telegram_notified_at?; one row per user and vacancy | 2 |
 | `applications` | tenant_id, vacancy_id, status (`saved`, `applied`, `interview`, `offer`, `rejected`), note?, created_at, updated_at; one row per user and vacancy | 2 |
 
 Vacancies are shared by everyone; filters, scores and applications belong to a user (`tenant_id`).
 Deleting a user deletes their filter, scores and applications, but not vacancies. A vacancy with an application cannot be deleted.
-An empty optional field of a filter means "any". An empty `notified_at` means the email has not been sent yet.
+An empty optional field of a filter means "any". An empty `notified_at` means the email has not been sent yet, an empty `telegram_notified_at` the same for Telegram. A vacancy sent by email while Telegram is off gets both marks, so turning Telegram on does not send old vacancies.
 The schema changes only through Flyway migrations. EF Core does not create or alter tables.
 EF Core is used for regular operations, Dapper for search and reports.
 
@@ -165,7 +165,7 @@ EF Core is used for regular operations, Dapper for search and reports.
 - An English level (A1–C2) counts only next to the word "English". Level names are converted: Intermediate is B1, Upper-Intermediate B2, Advanced and Fluent C1; from "B1/B2" the lower one is taken. "Good English" names no level, so the value is unknown.
 - If a value cannot be determined, the vacancy is not discarded but flagged.
 - Reasons are stored for every score, so it is clear why a vacancy passed or failed.
-- A new vacancy is scored as soon as the message about it comes. At startup and every 30 minutes all vacancies without a score and those scored with an older version of the filter are scored too, so a changed filter applies within 30 minutes. A vacancy that was already sent by email is never scored again.
+- A new vacancy is scored as soon as the message about it comes. At startup and every 30 minutes all vacancies without a score and those scored with an older version of the filter are scored too, so a changed filter applies within 30 minutes. A vacancy that was already sent through every channel that is on is never scored again.
 - Only vacancies published within the last 7 days are scored (`Matching:MaxVacancyAgeDays`, read again on every run). After a filter change this keeps old vacancies out of the email and limits the work.
 
 ### Emails
@@ -178,6 +178,9 @@ EF Core is used for regular operations, Dapper for search and reports.
 - A second way of delivery next to email, added to Notifier after it becomes a service of its own. It reaches the phone without a mail server and without access to the mailbox of the user.
 - Messages are sent through the Telegram Bot API with `HttpClient`, without a separate library: one method is enough.
 - The bot token is a secret (`.env` or user secrets, never the repository or logs; the token is part of the request address, so addresses of these requests are not logged). Without a token the channel is off, and email works as before.
+- The chat id is a setting next to the token: until there is a login, all users share one chat.
+- Each channel has its own mark in `matches`, so a failure of one neither stops nor repeats the other. A vacancy is scored again after a filter change until both channels have it.
+- One message has the whole list. Telegram allows 4096 characters, so a longer list is split between vacancies, and every part is marked right after it is sent: a failure in the middle repeats nothing.
 
 ## 8. API
 

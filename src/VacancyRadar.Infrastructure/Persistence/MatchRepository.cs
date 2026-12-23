@@ -4,7 +4,10 @@ using VacancyRadar.Core.Vacancies;
 
 namespace VacancyRadar.Infrastructure.Persistence;
 
-/// <summary>Stores scores in PostgreSQL.</summary>
+/// <summary>
+/// Stores scores in PostgreSQL. A score is final when every channel has sent the vacancy (or Telegram is off):
+/// until then a changed filter still decides whether the other channel sends it.
+/// </summary>
 public sealed class MatchRepository(VacancyRadarDbContext db) : IMatchRepository
 {
     public async Task<IReadOnlyList<StoredVacancy>> GetVacanciesToScoreAsync(
@@ -18,7 +21,7 @@ public sealed class MatchRepository(VacancyRadarDbContext db) : IMatchRepository
             .Where(v => !db.Matches.Any(m =>
                 m.TenantId == filter.TenantId
                 && m.VacancyId == v.Id
-                && (m.NotifiedAt != null || m.FilterUpdatedAt == filter.UpdatedAt)))
+                && ((m.NotifiedAt != null && m.TelegramNotifiedAt != null) || m.FilterUpdatedAt == filter.UpdatedAt)))
             .OrderBy(v => v.Id)
             .Take(limit)
             .ToListAsync(ct);
@@ -33,7 +36,8 @@ public sealed class MatchRepository(VacancyRadarDbContext db) : IMatchRepository
             .AsNoTracking()
             .Where(v => v.Id == vacancyId && v.PublishedAt >= publishedSince)
             .Where(v => !db.Matches.Any(m =>
-                m.TenantId == filter.TenantId && m.VacancyId == v.Id && m.NotifiedAt != null))
+                m.TenantId == filter.TenantId && m.VacancyId == v.Id
+                && m.NotifiedAt != null && m.TelegramNotifiedAt != null))
             .SingleOrDefaultAsync(ct);
 
         return vacancy is null ? null : ToStored(vacancy);
@@ -63,7 +67,7 @@ public sealed class MatchRepository(VacancyRadarDbContext db) : IMatchRepository
                 requirements = excluded.requirements,
                 filter_updated_at = excluded.filter_updated_at,
                 scored_at = now()
-            WHERE matches.notified_at IS NULL
+            WHERE matches.notified_at IS NULL OR matches.telegram_notified_at IS NULL
             """,
             ct);
     }

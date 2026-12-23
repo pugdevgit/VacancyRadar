@@ -1,9 +1,11 @@
+using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using VacancyRadar.Core.Notifications;
 using VacancyRadar.Core.Scoring;
 using VacancyRadar.Core.Vacancies;
+using VacancyRadar.Infrastructure.Email;
 using VacancyRadar.Infrastructure.Persistence;
 using VacancyRadar.Matcher;
 using VacancyRadar.Notifier;
@@ -15,7 +17,7 @@ namespace VacancyRadar.Tests.Notifier;
 
 /// <summary>
 /// Which vacancies are sent is decided by SQL, so these tests use a real PostgreSQL and the real scoring run.
-/// Emails go to a fake sender; SMTP itself is covered by its own tests.
+/// Both channels are fakes here; SMTP and the Bot API are covered by their own tests.
 /// </summary>
 [Collection(DatabaseCollection.Name)]
 public sealed class VacancyNotifierTests(PostgresFixture database) : IAsyncLifetime
@@ -27,6 +29,9 @@ public sealed class VacancyNotifierTests(PostgresFixture database) : IAsyncLifet
         EnglishLevel: EnglishLevel.B1);
 
     private readonly FakeSender _sender = new();
+
+    /// <summary>Off in most tests, as it is by default.</summary>
+    private FakeTelegram? _telegram;
 
     private readonly VacancyRadarDbContext _db = new(
         new DbContextOptionsBuilder<VacancyRadarDbContext>().UseNpgsql(database.ConnectionString).Options);
@@ -49,7 +54,7 @@ public sealed class VacancyNotifierTests(PostgresFixture database) : IAsyncLifet
 
         var summary = await ScoreAndNotifyAsync();
 
-        Assert.Equal(new NotificationSummary(Emails: 1, Vacancies: 3, Failed: 0), summary);
+        Assert.Equal(new NotificationSummary(Messages: 1, Vacancies: 3, Failed: 0), summary);
         var email = Assert.Single(_sender.Sent);
         Assert.Equal(User, email.To);
         Assert.Equal(
@@ -141,6 +146,8 @@ public sealed class VacancyNotifierTests(PostgresFixture database) : IAsyncLifet
         await NotifyAsync(shutdown.Token);
 
         _sender.AfterSending = null;
+        // Telegram is turned on with the next start: it must not get what already came by email.
+        _telegram = new FakeTelegram();
         Assert.Equal(new NotificationSummary(0, 0, 0), await ScoreAndNotifyAsync());
         Assert.Single(_sender.Sent);
     }
@@ -169,6 +176,89 @@ public sealed class VacancyNotifierTests(PostgresFixture database) : IAsyncLifet
         Assert.Equal(new NotificationSummary(1, 1, 0), await NotifyAsync(Ct));
     }
 
+    [Fact]
+    public async Task Both_channels_get_every_vacancy_once()
+    {
+        _telegram = new FakeTelegram();
+        await SaveFilterAsync(DotNet);
+        await AddVacanciesAsync(Vacancy("1", "First .NET"), Vacancy("2", "Second .NET"));
+
+        Assert.Equal(new NotificationSummary(Messages: 3, Vacancies: 4, Failed: 0), await ScoreAndNotifyAsync());
+        Assert.Equal(new NotificationSummary(0, 0, 0), await ScoreAndNotifyAsync());
+
+        Assert.Single(_sender.Sent);
+        Assert.Equal([1, 2], _telegram.Sent.Order());
+    }
+
+    [Theory]
+    [InlineData(NotificationChannel.Email)]
+    [InlineData(NotificationChannel.Telegram)]
+    public async Task Failure_of_one_channel_neither_stops_nor_repeats_the_other(NotificationChannel broken)
+    {
+        _telegram = new FakeTelegram { FailAfter = broken == NotificationChannel.Telegram ? 0 : null };
+        _sender.FailFor = broken == NotificationChannel.Email ? User : null;
+        await SaveFilterAsync(DotNet);
+        await AddVacanciesAsync(Vacancy("1", "First .NET"));
+
+        Assert.Equal(new NotificationSummary(1, 1, Failed: 1), await ScoreAndNotifyAsync());
+
+        (_telegram.FailAfter, _sender.FailFor) = (null, null);
+        Assert.Equal(new NotificationSummary(1, 1, 0), await ScoreAndNotifyAsync());
+        Assert.Single(_sender.Sent);
+        Assert.Equal([1], _telegram.Sent);
+    }
+
+    /// <summary>A long list goes to Telegram in parts; here every part has one vacancy.</summary>
+    [Fact]
+    public async Task Parts_that_were_accepted_are_not_repeated()
+    {
+        _telegram = new FakeTelegram { FailAfter = 2 };
+        await SaveFilterAsync(DotNet);
+        await AddVacanciesAsync(Vacancy("1", "First .NET"), Vacancy("2", "Second .NET"), Vacancy("3", "Third .NET"));
+
+        Assert.Equal(1, (await ScoreAndNotifyAsync()).Failed);
+        Assert.Equal(2, _telegram.Sent.Count);
+
+        _telegram.FailAfter = null;
+        Assert.Equal(new NotificationSummary(1, 1, 0), await ScoreAndNotifyAsync());
+        Assert.Equal([1, 2, 3], _telegram.Sent.Order());
+    }
+
+    [Fact]
+    public async Task Turning_telegram_on_sends_only_what_did_not_come_by_email_before()
+    {
+        await SaveFilterAsync(DotNet);
+        await AddVacanciesAsync(Vacancy("1", "First .NET"));
+        await ScoreAndNotifyAsync();
+        _sender.FailFor = User;
+        await AddVacanciesAsync(Vacancy("2", "Second .NET"));
+        await ScoreAndNotifyAsync();
+
+        _telegram = new FakeTelegram();
+        await ScoreAndNotifyAsync();
+
+        Assert.Equal([2], _telegram.Sent);
+    }
+
+    /// <summary>Without a new score such a vacancy would wait for Telegram forever: only up-to-date scores are sent.</summary>
+    [Theory]
+    [InlineData(5, new long[] { 1 })]
+    [InlineData(50, new long[0])]
+    public async Task Changed_filter_decides_about_a_channel_that_still_waits(int threshold, long[] expected)
+    {
+        _telegram = new FakeTelegram { FailAfter = 0 };
+        await SaveFilterAsync(DotNet);
+        await AddVacanciesAsync(Vacancy("1", "First .NET"));
+        await ScoreAndNotifyAsync();
+
+        await SaveFilterAsync(DotNet with { Threshold = threshold });
+        _telegram.FailAfter = null;
+        await ScoreAndNotifyAsync();
+
+        Assert.Equal(expected, _telegram.Sent);
+        Assert.Single(_sender.Sent);
+    }
+
     private async Task<NotificationSummary> ScoreAndNotifyAsync()
     {
         await ScoreAsync();
@@ -182,7 +272,10 @@ public sealed class VacancyNotifierTests(PostgresFixture database) : IAsyncLifet
 
     private Task<NotificationSummary> NotifyAsync(CancellationToken ct) =>
         new VacancyNotifier(
-            new NotificationRepository(_db), _sender, NullLogger<VacancyNotifier>.Instance).RunAsync(ct);
+            new NotificationRepository(_db), Senders(), NullLogger<VacancyNotifier>.Instance).RunAsync(ct);
+
+    private IEnumerable<INotificationSender> Senders() =>
+        _telegram is null ? [new EmailNotificationSender(_sender)] : [new EmailNotificationSender(_sender), _telegram];
 
     private static Vacancy Vacancy(string id, string title, int daysAgo = 0) =>
         TestVacancies.Create(id, DateTimeOffset.UtcNow.AddDays(-daysAgo)) with { Title = title, Description = "English: C1." };
@@ -200,6 +293,33 @@ public sealed class VacancyNotifierTests(PostgresFixture database) : IAsyncLifet
         await using var source = NpgsqlDataSource.Create(database.ConnectionString);
         await using var command = source.CreateCommand(sql);
         await command.ExecuteNonQueryAsync(Ct);
+    }
+
+    /// <summary>Sends every vacancy as a message of its own.</summary>
+    private sealed class FakeTelegram : INotificationSender
+    {
+        public NotificationChannel Channel => NotificationChannel.Telegram;
+
+        public List<long> Sent { get; } = [];
+
+        /// <summary>How many messages are accepted before Telegram goes down; null when it works.</summary>
+        public int? FailAfter { get; set; }
+
+        public async IAsyncEnumerable<IReadOnlyList<long>> SendAsync(
+            UnsentVacancies unsent, [EnumeratorCancellation] CancellationToken ct)
+        {
+            foreach (var vacancy in unsent.Vacancies)
+            {
+                if (Sent.Count >= FailAfter)
+                {
+                    throw new InvalidOperationException("Telegram is down.");
+                }
+
+                await Task.Yield();
+                Sent.Add(vacancy.Id);
+                yield return [vacancy.Id];
+            }
+        }
     }
 
     private sealed class FakeSender : IEmailSender

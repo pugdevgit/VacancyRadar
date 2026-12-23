@@ -1,7 +1,8 @@
 # VacancyRadar
 
 VacancyRadar reads new vacancies from two job sites, [Djinni](https://djinni.co) and
-[DOU](https://jobs.dou.ua), scores them against your filter and sends you one email with those that suit you.
+[DOU](https://jobs.dou.ua), scores them against your filter and sends you one email with those that suit you,
+and a Telegram message if you connect a bot.
 Every vacancy comes with the reasons for its score, so you can see why it was chosen.
 
 It is a pet project with two goals: a tool that I use myself, and a demonstration of typical
@@ -18,9 +19,10 @@ flowchart LR
     queue1 --> matcher[Matcher: score]
     matcher <--> db
     matcher -->|vacancy.matched| queue2[[RabbitMQ]]
-    queue2 --> notifier[Notifier: send emails]
+    queue2 --> notifier[Notifier: send]
     notifier <--> db
     notifier -->|SMTP| mail[Mail server, Mailpit by default]
+    notifier -.->|HTTPS, optional| telegram[Telegram]
     user([User]) --> api[Api]
     api <--> db
     flyway[Flyway] -->|migrations| db
@@ -29,7 +31,8 @@ flowchart LR
 - **Collector** runs every 30 minutes, also when it was restarted in between. It reads the feeds, saves new vacancies and sends a message about each one.
 - **Matcher** scores a new vacancy as soon as its message comes and sends a message if it suits you. Every 30 minutes
   it also looks for vacancies without an up-to-date score, so a changed filter applies to those already collected.
-- **Notifier** waits 30 seconds after the first message and sends all new suitable vacancies in one email.
+- **Notifier** waits 30 seconds after the first message and sends all new suitable vacancies in one email
+  and, if it is set up, to Telegram. Each channel remembers what it has sent, so a failure of one does not affect the other.
   The messages only wake it up: what to send is read from the database, so a lost or repeated message does no harm.
 - **Api** shows the vacancies, stores your filter and tracks your applications.
 - **Flyway** creates and updates the database from plain SQL files in [db/migrations](db/migrations), then exits.
@@ -38,12 +41,12 @@ The code is divided into layers, and [tests](tests/VacancyRadar.Tests/Architectu
 
 | Project | Contents |
 |---|---|
-| [Core](src/VacancyRadar.Core) | models, scoring rules, the text of the email; no database, no HTTP |
-| [Infrastructure](src/VacancyRadar.Infrastructure) | PostgreSQL, RSS, SMTP, RabbitMQ |
+| [Core](src/VacancyRadar.Core) | models, scoring rules, the text of the messages; no database, no HTTP |
+| [Infrastructure](src/VacancyRadar.Infrastructure) | PostgreSQL, RSS, SMTP, Telegram, RabbitMQ |
 | [Api](src/VacancyRadar.Api) | HTTP endpoints, one folder per feature |
 | [Collector](src/VacancyRadar.Collector) | the background service that collects vacancies |
 | [Matcher](src/VacancyRadar.Matcher) | the background service that scores them |
-| [Notifier](src/VacancyRadar.Notifier) | the background service that sends emails |
+| [Notifier](src/VacancyRadar.Notifier) | the background service that sends emails and Telegram messages |
 
 **Built with:** .NET 10, PostgreSQL 18, RabbitMQ, EF Core, FastEndpoints, Flyway, MailKit, Docker, xUnit v3, Testcontainers, GitHub Actions.
 
@@ -89,6 +92,17 @@ on Linux and macOS write `curl` instead of `curl.exe`.
 
 **Emails in a real mailbox.** By default emails go to Mailpit, which only shows them. To receive them, set your address and your mail
 server in `.env` ([.env.example](.env.example) has a sample) and run `docker compose up -d` again.
+
+**Telegram.** It is off until you connect a bot of your own:
+
+1. In Telegram open [@BotFather](https://t.me/BotFather), send `/newbot` and answer its questions. It gives you a token.
+   The token is a secret: whoever has it controls the bot.
+2. Open your new bot and press **Start**. A bot cannot write to you first.
+3. Open `https://api.telegram.org/bot<token>/getUpdates` in a browser. The number after `"chat":{"id":` is your chat id.
+   If the list is empty, write something to the bot and reload the page.
+4. Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `.env` and run `docker compose up -d` again.
+
+Vacancies that already came by email are not sent to Telegram again.
 
 ### Filter
 
@@ -143,6 +157,7 @@ The project follows KISS: something is added when it is needed. This is what was
 | Work format, city, English and experience are found by text patterns and may be missed | Unknown values are flagged, so a mistake rarely hides a vacancy | – |
 | A DOU company with a comma in its name is split wrongly | It is rare, and only the company and the city in the email look wrong | – |
 | If the program stops right after sending, the email comes again | A repeated email is better than a lost vacancy ([D27](docs/decisions.md#d27-send-first-then-mark-as-sent)) | stage 3 |
+| All users would share one Telegram chat | There is one user, and a chat for each one needs a login first | stage 4 |
 | Bounced emails are not tracked | The only recipient is the owner of the program | – |
 | Applications have no history of statuses and cannot be deleted | The current status is enough for a personal list | – |
 
@@ -150,4 +165,4 @@ The project follows KISS: something is added when it is needed. This is what was
 
 - [docs/decisions.md](docs/decisions.md): technical decisions, their alternatives and reasons
 - [TZ.md](TZ.md): the specification
-- [PLAN.md](PLAN.md): stages, progress and a log with what went wrong. Next: Telegram, login, a load test with a million vacancies, Kubernetes
+- [PLAN.md](PLAN.md): stages, progress and a log with what went wrong. Next: login, a load test with a million vacancies, Kubernetes

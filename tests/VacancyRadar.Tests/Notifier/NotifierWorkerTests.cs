@@ -22,7 +22,7 @@ public sealed class NotifierWorkerTests : IDisposable
     public NotifierWorkerTests() => _services = new ServiceCollection()
         .AddLogging()
         .AddSingleton<INotificationRepository>(_repository)
-        .AddSingleton<IEmailSender, NoSender>()
+        .AddSingleton<INotificationSender, NoSender>()
         .AddScoped<VacancyNotifier>()
         .BuildServiceProvider(validateScopes: true);
 
@@ -137,7 +137,7 @@ public sealed class NotifierWorkerTests : IDisposable
 
         public Task UntilRunsAsync(int count) => Waiting(count).Task.WaitAsync(Patience, Ct);
 
-        public async Task<IReadOnlyList<UnsentVacancies>> GetUnsentAsync(CancellationToken ct)
+        public async Task<IReadOnlyList<UnsentVacancies>> GetUnsentAsync(NotificationChannel channel, CancellationToken ct)
         {
             var run = Interlocked.Increment(ref _runs);
             Waiting(run).TrySetResult();
@@ -145,14 +145,20 @@ public sealed class NotifierWorkerTests : IDisposable
             return [];
         }
 
-        public Task MarkAsSentAsync(long tenantId, IReadOnlyList<long> vacancyIds, CancellationToken ct) => Task.CompletedTask;
+        public Task MarkAsSentAsync(
+            NotificationChannel channel, long tenantId, IReadOnlyList<long> vacancyIds, CancellationToken ct) => Task.CompletedTask;
+
+        public Task SkipTelegramForSentByEmailAsync(CancellationToken ct) => Task.CompletedTask;
 
         private TaskCompletionSource Waiting(int run) =>
             _waiting.GetOrAdd(run, _ => new(TaskCreationOptions.RunContinuationsAsynchronously));
     }
 
-    private sealed class NoSender : IEmailSender
+    private sealed class NoSender : INotificationSender
     {
-        public Task SendAsync(EmailMessage message, CancellationToken ct) => Task.CompletedTask;
+        public NotificationChannel Channel => NotificationChannel.Email;
+
+        public IAsyncEnumerable<IReadOnlyList<long>> SendAsync(UnsentVacancies unsent, CancellationToken ct) =>
+            AsyncEnumerable.Empty<IReadOnlyList<long>>();
     }
 }

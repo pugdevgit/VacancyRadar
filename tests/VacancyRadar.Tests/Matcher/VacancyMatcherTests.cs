@@ -127,7 +127,7 @@ public sealed class VacancyMatcherTests(PostgresFixture database) : IAsyncLifeti
         await SaveFilterAsync(DotNet);
         await AddVacanciesAsync(TestVacancies.Create("1"), TestVacancies.Create("2"));
         await RunAsync();
-        await ExecuteAsync("UPDATE matches SET notified_at = now() WHERE vacancy_id = 1");
+        await ExecuteAsync("UPDATE matches SET notified_at = now(), telegram_notified_at = now() WHERE vacancy_id = 1");
         await SaveFilterAsync(Go);
 
         Assert.Equal(1, (await RunAsync()).Scored);
@@ -141,7 +141,7 @@ public sealed class VacancyMatcherTests(PostgresFixture database) : IAsyncLifeti
         await SaveFilterAsync(DotNet);
         await AddVacanciesAsync(TestVacancies.Create("1"));
         await RunAsync();
-        await ExecuteAsync("UPDATE matches SET notified_at = now()");
+        await ExecuteAsync("UPDATE matches SET notified_at = now(), telegram_notified_at = now()");
 
         await SaveFilterAsync(DotNet, "other@example.com");
 
@@ -155,7 +155,7 @@ public sealed class VacancyMatcherTests(PostgresFixture database) : IAsyncLifeti
         await SaveFilterAsync(DotNet);
         await AddVacanciesAsync(TestVacancies.Create("1"));
         await RunAsync();
-        await ExecuteAsync("UPDATE matches SET notified_at = now()");
+        await ExecuteAsync("UPDATE matches SET notified_at = now(), telegram_notified_at = now()");
 
         await new MatchRepository(_db).SaveAsync(
             await ReadFilterAsync(), [new VacancyMatch(1, new VacancyScore(99, true, [], []))], Ct);
@@ -289,7 +289,7 @@ public sealed class VacancyMatcherTests(PostgresFixture database) : IAsyncLifeti
         await SaveFilterAsync(DotNet);
         await AddVacanciesAsync(TestVacancies.Create("1"));
         await RunAsync();
-        await ExecuteAsync("UPDATE matches SET notified_at = now()");
+        await ExecuteAsync("UPDATE matches SET notified_at = now(), telegram_notified_at = now()");
         _publisher.Sent.Clear();
         await SaveFilterAsync(Go);
 

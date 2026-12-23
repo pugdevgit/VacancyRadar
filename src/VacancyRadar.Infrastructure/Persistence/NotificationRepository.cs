@@ -7,15 +7,21 @@ namespace VacancyRadar.Infrastructure.Persistence;
 /// <summary>Finds suitable vacancies that were not sent yet and marks them as sent.</summary>
 public sealed class NotificationRepository(VacancyRadarDbContext db) : INotificationRepository
 {
-    public async Task<IReadOnlyList<UnsentVacancies>> GetUnsentAsync(CancellationToken ct)
+    public async Task<IReadOnlyList<UnsentVacancies>> GetUnsentAsync(NotificationChannel channel, CancellationToken ct)
     {
+        var unsent = channel switch
+        {
+            NotificationChannel.Email => db.Matches.Where(m => m.NotifiedAt == null),
+            NotificationChannel.Telegram => db.Matches.Where(m => m.TelegramNotifiedAt == null),
+            _ => throw new ArgumentOutOfRangeException(nameof(channel), channel, message: null),
+        };
+
         var rows = await (
-            from match in db.Matches
+            from match in unsent
             join filter in db.Filters on match.TenantId equals filter.TenantId
             join tenant in db.Tenants on match.TenantId equals tenant.Id
             join vacancy in db.Vacancies on match.VacancyId equals vacancy.Id
             where match.Passed
-                && match.NotifiedAt == null
                 // The filter may have changed after scoring: such a score waits until the next run.
                 && match.FilterUpdatedAt == filter.UpdatedAt
             orderby match.TenantId, match.Score descending, vacancy.PublishedAt descending, vacancy.Id descending
@@ -36,10 +42,24 @@ public sealed class NotificationRepository(VacancyRadarDbContext db) : INotifica
             .ToArray();
     }
 
-    public async Task MarkAsSentAsync(long tenantId, IReadOnlyList<long> vacancyIds, CancellationToken ct)
+    public async Task MarkAsSentAsync(
+        NotificationChannel channel, long tenantId, IReadOnlyList<long> vacancyIds, CancellationToken ct)
     {
         var ids = vacancyIds.ToArray();
+        // Two statements, because the name of a column cannot be a parameter.
         await db.Database.ExecuteSqlAsync(
-            $"UPDATE matches SET notified_at = now() WHERE tenant_id = {tenantId} AND vacancy_id = ANY ({ids})", ct);
+            channel switch
+            {
+                NotificationChannel.Email =>
+                    $"UPDATE matches SET notified_at = now() WHERE tenant_id = {tenantId} AND vacancy_id = ANY ({ids})",
+                NotificationChannel.Telegram =>
+                    $"UPDATE matches SET telegram_notified_at = now() WHERE tenant_id = {tenantId} AND vacancy_id = ANY ({ids})",
+                _ => throw new ArgumentOutOfRangeException(nameof(channel), channel, message: null),
+            },
+            ct);
     }
+
+    public async Task SkipTelegramForSentByEmailAsync(CancellationToken ct) =>
+        await db.Database.ExecuteSqlAsync(
+            $"UPDATE matches SET telegram_notified_at = now() WHERE notified_at IS NOT NULL AND telegram_notified_at IS NULL", ct);
 }

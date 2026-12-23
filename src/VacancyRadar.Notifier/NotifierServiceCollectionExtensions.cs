@@ -2,12 +2,13 @@ using VacancyRadar.Core.Messaging;
 using VacancyRadar.Infrastructure.Email;
 using VacancyRadar.Infrastructure.Messaging;
 using VacancyRadar.Infrastructure.Persistence;
+using VacancyRadar.Infrastructure.Telegram;
 
 namespace VacancyRadar.Notifier;
 
 public static class NotifierServiceCollectionExtensions
 {
-    /// <summary>Registers everything the notifier needs: options, storage, emails, reading messages and the sending loop.</summary>
+    /// <summary>Registers everything the notifier needs: options, storage, channels, reading messages and the sending loop.</summary>
     public static IServiceCollection AddNotifier(this IServiceCollection services, IConfiguration configuration)
     {
         const string section = NotifierOptions.SectionName;
@@ -23,6 +24,7 @@ public static class NotifierServiceCollectionExtensions
 
         services.AddPersistence(configuration);
         services.AddEmail(configuration);
+        services.AddTelegram(configuration);
         services.AddMessaging(configuration);
         services.AddSingleton<NotificationSignal>();
         services.AddMessageHandler<VacancyMatched, VacancyMatchedHandler>();

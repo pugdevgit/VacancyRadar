@@ -3,8 +3,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using VacancyRadar.Core.Messaging;
+using VacancyRadar.Core.Notifications;
 using VacancyRadar.Infrastructure.Email;
 using VacancyRadar.Infrastructure.Messaging;
+using VacancyRadar.Infrastructure.Telegram;
 using VacancyRadar.Notifier;
 using VacancyRadar.Tests.Support;
 
@@ -81,6 +83,40 @@ public class NotifierConfigurationTests
             .GetSection(SmtpOptions.SectionName).Get<SmtpOptions>();
 
         Assert.Equal(("localhost", 1025), (options!.Host, options.Port));
+    }
+
+    [Theory]
+    [InlineData(null, null, new[] { NotificationChannel.Email })]
+    [InlineData("", "", new[] { NotificationChannel.Email })] // Compose passes unset variables as empty ones
+    [InlineData("123:abc", "42", new[] { NotificationChannel.Email, NotificationChannel.Telegram })]
+    public async Task Telegram_is_off_until_it_is_configured(string? token, string? chatId, NotificationChannel[] expected)
+    {
+        await using var provider = Build(new() { ["Telegram:BotToken"] = token, ["Telegram:ChatId"] = chatId });
+        await using var scope = provider.CreateAsyncScope();
+
+        Assert.Equal(expected, scope.ServiceProvider.GetServices<INotificationSender>().Select(s => s.Channel));
+    }
+
+    [Theory]
+    [InlineData("123:secret", "", "Telegram:ChatId")]
+    [InlineData("", "42", "Telegram:BotToken")]
+    [InlineData("secret", "42", "Telegram:BotToken")]
+    [InlineData("123:secret/x", "42", "Telegram:BotToken")] // would change the address of the request
+    [InlineData("123:secret\n", "42", "Telegram:BotToken")]
+    [InlineData("123:secret", "@secret", "Telegram:ChatId")]
+    [InlineData("123:secret", "42", "Telegram:ApiUrl", "http://example.com")] // the token would travel unencrypted
+    public async Task Wrong_telegram_setting_is_rejected_without_showing_it(
+        string token, string chatId, string key, string apiUrl = "https://example.com")
+    {
+        await using var provider = Build(new()
+        {
+            ["Telegram:BotToken"] = token, ["Telegram:ChatId"] = chatId, ["Telegram:ApiUrl"] = apiUrl,
+        });
+
+        var error = Assert.Throws<OptionsValidationException>(
+            () => provider.GetRequiredService<IOptions<TelegramOptions>>().Value);
+        Assert.Contains(key, error.Message);
+        Assert.DoesNotContain("secret", error.Message);
     }
 
     [Fact]

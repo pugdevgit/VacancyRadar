@@ -27,6 +27,7 @@ public static class EmailServiceCollectionExtensions
             .ValidateOnStart();
 
         services.AddTransient<IEmailSender, SmtpEmailSender>();
+        services.AddTransient<INotificationSender, EmailNotificationSender>();
         return services;
     }
 }

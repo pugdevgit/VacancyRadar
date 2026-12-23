@@ -2,48 +2,69 @@ using VacancyRadar.Core.Notifications;
 
 namespace VacancyRadar.Notifier;
 
-/// <summary>The result of one notification run.</summary>
-public sealed record NotificationSummary(int Emails, int Vacancies, int Failed);
+/// <summary>The result of one notification run, all channels together.</summary>
+public sealed record NotificationSummary(int Messages, int Vacancies, int Failed);
 
 /// <summary>
-/// One notification run: sends each user one email with all suitable vacancies that were not sent yet.
+/// One notification run: sends each user all suitable vacancies that were not sent yet, through every channel that is on.
+/// The channels do not depend on each other: each has its own mark in the database.
 /// </summary>
 public sealed class VacancyNotifier(
     INotificationRepository notifications,
-    IEmailSender sender,
+    IEnumerable<INotificationSender> senders,
     ILogger<VacancyNotifier> logger)
 {
+    private readonly INotificationSender[] _senders = senders.ToArray();
+    private bool TelegramIsOff => _senders.All(sender => sender.Channel != NotificationChannel.Telegram);
+
     public async Task<NotificationSummary> RunAsync(CancellationToken ct)
     {
-        int emails = 0, vacancies = 0, failed = 0;
+        var total = new NotificationSummary(0, 0, 0);
+        foreach (var sender in _senders)
+        {
+            var result = await RunChannelAsync(sender, ct);
+            total = new NotificationSummary(
+                total.Messages + result.Messages, total.Vacancies + result.Vacancies, total.Failed + result.Failed);
+        }
 
-        foreach (var unsent in await notifications.GetUnsentAsync(ct))
+        return total;
+    }
+
+    private async Task<NotificationSummary> RunChannelAsync(INotificationSender sender, CancellationToken ct)
+    {
+        int messages = 0, vacancies = 0, failed = 0;
+
+        foreach (var unsent in await notifications.GetUnsentAsync(sender.Channel, ct))
         {
             try
             {
-                await sender.SendAsync(VacancyEmail.Create(unsent), ct);
+                await foreach (var sentIds in sender.SendAsync(unsent, ct))
+                {
+                    // Marked only after sending: an error in between repeats the message, the other order would lose it.
+                    // The message is already out, so a shutdown must not interrupt these steps.
+                    await notifications.MarkAsSentAsync(sender.Channel, unsent.TenantId, sentIds, CancellationToken.None);
+                    if (TelegramIsOff)
+                    {
+                        await notifications.SkipTelegramForSentByEmailAsync(CancellationToken.None);
+                    }
 
-                // Marked only after sending: an error in between repeats the email, the other order would lose it.
-                // The email is already out, so a shutdown must not interrupt this step.
-                await notifications.MarkAsSentAsync(
-                    unsent.TenantId, unsent.Vacancies.Select(v => v.Id).ToArray(), CancellationToken.None);
-
-                emails++;
-                vacancies += unsent.Vacancies.Count;
+                    messages++;
+                    vacancies += sentIds.Count;
+                }
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 // The user is named by id: logs never contain email addresses.
                 failed++;
                 logger.LogError(
-                    ex, "Email for user {TenantId} failed; its {Vacancies} vacancies are sent with the next run",
-                    unsent.TenantId, unsent.Vacancies.Count);
+                    ex, "{Channel} for user {TenantId} failed; what was not sent is sent with the next run",
+                    sender.Channel, unsent.TenantId);
             }
         }
 
         logger.LogInformation(
-            "Notification run finished: {Emails} emails with {Vacancies} vacancies sent, {Failed} failed",
-            emails, vacancies, failed);
-        return new NotificationSummary(emails, vacancies, failed);
+            "{Channel} run finished: {Messages} messages with {Vacancies} vacancies sent, {Failed} failed",
+            sender.Channel, messages, vacancies, failed);
+        return new NotificationSummary(messages, vacancies, failed);
     }
 }

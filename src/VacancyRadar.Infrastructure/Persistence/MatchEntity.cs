@@ -14,4 +14,5 @@ public sealed class MatchEntity
     public required string Requirements { get; init; }
     public DateTimeOffset FilterUpdatedAt { get; init; }
     public DateTimeOffset? NotifiedAt { get; init; }
+    public DateTimeOffset? TelegramNotifiedAt { get; init; }
 }

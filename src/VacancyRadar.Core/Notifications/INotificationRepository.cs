@@ -6,19 +6,25 @@ namespace VacancyRadar.Core.Notifications;
 public interface INotificationRepository
 {
     /// <summary>
-    /// Returns suitable vacancies that were not sent yet, grouped by user, the highest score first.
+    /// Returns suitable vacancies that were not sent to the channel yet, grouped by user, the highest score first.
     /// Scores calculated with an older version of the filter are left out. The age does not matter here:
     /// old vacancies are not scored in the first place.
     /// </summary>
-    Task<IReadOnlyList<UnsentVacancies>> GetUnsentAsync(CancellationToken ct);
+    Task<IReadOnlyList<UnsentVacancies>> GetUnsentAsync(NotificationChannel channel, CancellationToken ct);
 
-    Task MarkAsSentAsync(long tenantId, IReadOnlyList<long> vacancyIds, CancellationToken ct);
+    Task MarkAsSentAsync(
+        NotificationChannel channel, long tenantId, IReadOnlyList<long> vacancyIds, CancellationToken ct);
+
+    /// <summary>
+    /// For the time while Telegram is off: what was sent by email will not be sent to Telegram when it is turned on.
+    /// </summary>
+    Task SkipTelegramForSentByEmailAsync(CancellationToken ct);
 }
 
 /// <summary>Vacancies to send to one user; never empty.</summary>
 public sealed record UnsentVacancies(long TenantId, string Email, IReadOnlyList<SuitableVacancy> Vacancies);
 
-/// <summary>A vacancy that suits the user, with everything the email shows about it.</summary>
+/// <summary>A vacancy that suits the user, with everything the messages show about it.</summary>
 public sealed record SuitableVacancy(
     long Id,
     string Title,
