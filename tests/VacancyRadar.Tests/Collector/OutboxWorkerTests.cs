@@ -3,13 +3,14 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using VacancyRadar.Collector;
 using VacancyRadar.Core.Messaging;
+using VacancyRadar.Tests.Support;
 
 namespace VacancyRadar.Tests.Collector;
 
 public sealed class OutboxWorkerTests
 {
     private readonly FakeOutbox _outbox = new();
-    private readonly RecordingLogger _logger = new();
+    private readonly RecordingLogger<OutboxWorker> _logger = new();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -22,7 +23,7 @@ public sealed class OutboxWorkerTests
         await worker.StopAsync(Ct);
 
         Assert.Equal(TaskStatus.RanToCompletion, worker.ExecuteTask!.Status);
-        Assert.Empty(_logger.Levels);
+        Assert.Empty(_logger.Entries);
     }
 
     [Fact]
@@ -35,7 +36,7 @@ public sealed class OutboxWorkerTests
         await worker.StopAsync(Ct);
 
         // One warning for three failures, then one line that it works again.
-        Assert.Equal([LogLevel.Warning, LogLevel.Information], _logger.Levels);
+        Assert.Equal([LogLevel.Warning, LogLevel.Information], _logger.Entries.Select(e => e.Level));
     }
 
     private async Task<OutboxWorker> StartAsync()
@@ -70,18 +71,5 @@ public sealed class OutboxWorkerTests
                 await Task.Delay(10, timeout.Token);
             }
         }
-    }
-
-    private sealed class RecordingLogger : ILogger<OutboxWorker>
-    {
-        public List<LogLevel> Levels { get; } = [];
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(
-            LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-            Levels.Add(logLevel);
     }
 }

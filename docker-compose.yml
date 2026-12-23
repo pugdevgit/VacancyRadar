@@ -61,6 +61,9 @@ services:
       - "127.0.0.1:15672:15672"
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
+    configs:
+      - source: rabbitmq-plugins
+        target: /etc/rabbitmq/enabled_plugins
     healthcheck:
       # Ready when the ports accept connections; the process itself starts earlier.
       test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
@@ -157,3 +160,10 @@ services:
 volumes:
   postgres-data:
   rabbitmq-data:
+
+configs:
+  # The first two are on in the image already. The third one adds the button "Move messages" to the management panel:
+  # it returns messages from a dead-letter queue.
+  rabbitmq-plugins:
+    content: |
+      [rabbitmq_management,rabbitmq_prometheus,rabbitmq_shovel_management].

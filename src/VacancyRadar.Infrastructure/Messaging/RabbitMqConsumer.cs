@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -28,6 +29,7 @@ public sealed class RabbitMqConsumer<T>(
     private const ushort Prefetch = 10;
 
     private static readonly string Queue = RabbitMqTopology.RouteOf<T>().Queue;
+    private static readonly string DeadLetterQueue = RabbitMqTopology.RouteOf<T>().DeadLetterQueue;
 
     private Task _currentMessage = Task.CompletedTask;
 
@@ -101,7 +103,7 @@ public sealed class RabbitMqConsumer<T>(
         catch (JsonException ex)
         {
             // Another attempt would fail the same way, so it goes straight to the dead-letter queue.
-            logger.LogError(ex, "Unreadable message in {Queue}", Queue);
+            logger.LogError(ex, "Unreadable message in {Queue}; it was moved to {DeadLetterQueue}", Queue, DeadLetterQueue);
             await channel.BasicRejectAsync(delivery.DeliveryTag, requeue: false, ct);
             return;
         }
@@ -113,7 +115,7 @@ public sealed class RabbitMqConsumer<T>(
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            logger.LogError(ex, "Handling {Message} failed; RabbitMQ delivers it again later", message);
+            LogFailure(ex, message, AttemptOf(delivery));
             // Not BasicNack: RabbitMQ counts only rejected messages as failed, others would be repeated forever.
             await channel.BasicRejectAsync(delivery.DeliveryTag, requeue: true, ct);
             return;
@@ -122,4 +124,27 @@ public sealed class RabbitMqConsumer<T>(
         // Also when the service is stopping: the work is done, so the message must not come again.
         await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, CancellationToken.None);
     }
+
+    private void LogFailure(Exception ex, T message, long attempt)
+    {
+        if (attempt < RabbitMqTopology.MaxAttempts)
+        {
+            logger.LogWarning(
+                ex, "Handling {Message} failed, attempt {Attempt} of {MaxAttempts}; RabbitMQ delivers it again later",
+                message, attempt, RabbitMqTopology.MaxAttempts);
+            return;
+        }
+
+        // The only failure that needs a person: README.md tells what to do.
+        logger.LogError(
+            ex, "Handling {Message} failed {MaxAttempts} times; it was moved to {DeadLetterQueue}",
+            message, RabbitMqTopology.MaxAttempts, DeadLetterQueue);
+    }
+
+    /// <summary>The number of this attempt, from 1.</summary>
+    private static long AttemptOf(BasicDeliverEventArgs delivery) =>
+        // A message moved back from the dead-letter queue still has the old header the first time, so it is not enough.
+        delivery.Redelivered && delivery.BasicProperties.Headers?.TryGetValue("x-delivery-count", out var failures) == true
+            ? Convert.ToInt64(failures, CultureInfo.InvariantCulture) + 1
+            : 1;
 }

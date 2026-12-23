@@ -105,6 +105,21 @@ server in `.env` ([.env.example](.env.example) has a sample) and run `docker com
 
 Vacancies that already came by email are not sent to Telegram again.
 
+### Failed messages
+
+A message that cannot be handled is tried 10 times within about 20 minutes. Then the log gets a line with the level `Error`,
+and the message waits in a queue whose name ends with `.dead`. Vacancies are not lost meanwhile: Matcher and Notifier also check
+the database every 30 minutes.
+
+1. Read the error in the log and fix the cause first, otherwise the message fails again.
+2. In the [RabbitMQ panel](http://localhost:15672) open **Queues and Streams** and the `.dead` queue. **Get messages** shows
+   what is inside; leave **Ack Mode** as it is, then the messages stay in the queue.
+3. Open **Move messages**, enter the name of the queue without `.dead`, for example `matcher.vacancy-collected`, and press the
+   button. All messages of the queue are moved and get 10 new attempts.
+
+A message that the program cannot read at all goes to `.dead` at once and comes back there after a move. **Purge Messages** deletes
+everything in the queue.
+
 ### Filter
 
 | Field | Meaning |

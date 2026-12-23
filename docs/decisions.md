@@ -43,6 +43,7 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 | D35 | [The time of the last reading is in the database](#d35-the-time-of-the-last-reading-is-in-the-database) | 2026-12-23 |
 | D36 | [Telegram: a second channel with its own mark](#d36-telegram-a-second-channel-with-its-own-mark) | 2026-12-23 |
 | D37 | [Outbox in Collector](#d37-outbox-in-collector) | 2026-12-23 |
+| D38 | [Failed messages are moved back in the RabbitMQ panel](#d38-failed-messages-are-moved-back-in-the-rabbitmq-panel) | 2026-12-23 |
 
 ## D01. .NET 10 LTS with central build settings
 - **Decision.** .NET 10 (LTS), SDK pinned in `global.json` with `rollForward: latestPatch`. Nullable reference types, latest analyzers and `TreatWarningsAsErrors` for every project in [Directory.Build.props](../Directory.Build.props). Package versions in one place with Central Package Management ([Directory.Packages.props](../Directory.Packages.props)).
@@ -241,3 +242,10 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 - **Why.** The database and RabbitMQ have no common transaction, so a program can always stop between the two. One transaction can hold the vacancy and the message, and sending can be repeated. The rows are read with `FOR UPDATE SKIP LOCKED`: two senders at once take different rows and do not wait for each other.
 - **Repeated messages.** If the program stops after the confirmation and before the deletion, the message is sent again. No list of handled messages is needed: Matcher writes the same score, Notifier only looks for what has no mark. Tried live: 21 repeated messages, no second email.
 - **Only Collector needs it.** Matcher confirms the message about a vacancy only after its own messages are sent, so after a failure the whole step is repeated. Messages after its regular check can be lost; the check of Notifier covers that.
+
+## D38. Failed messages are moved back in the RabbitMQ panel
+- **Decision.** A person looks at the dead-letter queues and moves the messages back in the management panel; the steps are in [README.md](../README.md#failed-messages). The button needs the plugin `rabbitmq_shovel_management`, which is part of the image and is turned on in [docker-compose.yml](../docker-compose.yml). The consumer logs the number of the attempt: a warning for the first nine, an error for the last one.
+- **Alternatives.** A method in Api (easy to call from Swagger, but Api would need RabbitMQ and has no login yet); a command in the services (can be used in scripts, but it is more code for a rare case); moving messages back automatically (then the limit of attempts would mean nothing, and a message that can never be handled would go round forever).
+- **Why.** Such messages are rare, and vacancies are not lost without them: Matcher and Notifier also check the database every 30 minutes. Sending again makes sense only after a person has fixed the cause.
+- **Found on the way.** Every failure had the same line in the log, "RabbitMQ delivers it again later", also the last one, where it was not true. The number of failures comes in the header `x-delivery-count`, but a message moved back still has the old number at its first delivery; the consumer uses the header only for repeated deliveries.
+- **Limits.** Nobody is told about a dead message, it is only in the log and in the panel.

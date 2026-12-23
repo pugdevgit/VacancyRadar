@@ -4,11 +4,12 @@ using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
 using VacancyRadar.Core.Messaging;
 using VacancyRadar.Infrastructure.Messaging;
+using VacancyRadar.Tests.Support;
 
 namespace VacancyRadar.Tests.Messaging;
 
@@ -20,6 +21,7 @@ public sealed class RabbitMqConsumerTests(RabbitMqFixture rabbit) : IAsyncLifeti
 
     private readonly RabbitMqConnection _connection = rabbit.CreateConnection();
     private readonly RecordingHandler _handler = new();
+    private readonly RecordingLogger<RabbitMqConsumer<VacancyCollected>> _logger = new();
     private ServiceProvider _services = null!;
     private RabbitMqConsumer<VacancyCollected> _consumer = null!;
 
@@ -33,7 +35,7 @@ public sealed class RabbitMqConsumerTests(RabbitMqFixture rabbit) : IAsyncLifeti
             .BuildServiceProvider();
         _consumer = new RabbitMqConsumer<VacancyCollected>(
             Options.Create(rabbit.Settings), RabbitMqFixture.Topology, _services.GetRequiredService<IServiceScopeFactory>(),
-            NullLogger<RabbitMqConsumer<VacancyCollected>>.Instance)
+            _logger)
         {
             ReconnectDelay = TimeSpan.FromMilliseconds(200),
         };
@@ -95,6 +97,30 @@ public sealed class RabbitMqConsumerTests(RabbitMqFixture rabbit) : IAsyncLifeti
         // The pauses grow from 50 to 450 ms, 2.25 seconds in total.
         Assert.InRange(stopwatch.Elapsed.TotalSeconds, 2, Patience.TotalSeconds);
         Assert.Equal(0u, await CountAsync(Route.Queue));
+        AssertFailuresAreLogged(_logger.Entries);
+    }
+
+    /// <summary>What the button "Move messages" of the management panel does, after the cause was not really fixed.</summary>
+    [Fact]
+    public async Task Message_moved_back_from_the_dead_letter_queue_gets_all_attempts_again()
+    {
+        _handler.OnMessage = (_, _, _) => throw new InvalidOperationException("Always");
+        await PublishAsync(1);
+        await _consumer.StartAsync(Ct);
+        await UntilAsync(async () => await CountAsync(Route.DeadLetterQueue) == 1);
+        var before = _logger.Entries.Count;
+
+        await using (var channel = await _connection.OpenChannelAsync(null, Ct))
+        {
+            var dead = await channel.BasicGetAsync(Route.DeadLetterQueue, autoAck: true, Ct);
+            await channel.BasicPublishAsync(
+                exchange: "", Route.Queue, mandatory: true, new BasicProperties(dead!.BasicProperties), dead.Body, Ct);
+        }
+
+        await UntilAsync(async () => await CountAsync(Route.DeadLetterQueue) == 1);
+
+        Assert.Equal(RabbitMqTopology.MaxAttempts * 2, _handler.Seen.Count);
+        AssertFailuresAreLogged(_logger.Entries.Skip(before));
     }
 
     [Theory]
@@ -118,6 +144,9 @@ public sealed class RabbitMqConsumerTests(RabbitMqFixture rabbit) : IAsyncLifeti
         Assert.Equal(body, Encoding.UTF8.GetString(dead!.Body.Span));
         // After repeated attempts the reason would be "delivery_limit".
         Assert.Equal("rejected", Encoding.UTF8.GetString((byte[])dead.BasicProperties.Headers!["x-first-death-reason"]!));
+        var (level, text) = Assert.Single(_logger.Entries, e => e.Level >= LogLevel.Warning);
+        Assert.Equal(LogLevel.Error, level);
+        Assert.Contains(Route.DeadLetterQueue, text);
     }
 
     [Fact]
@@ -204,6 +233,21 @@ public sealed class RabbitMqConsumerTests(RabbitMqFixture rabbit) : IAsyncLifeti
 
         await PublishAsync(2);
         await UntilAsync(() => _handler.Seen.Contains(2));
+    }
+
+    /// <summary>A person is needed only after the last attempt, so only that one is an error.</summary>
+    private static void AssertFailuresAreLogged(IEnumerable<(LogLevel Level, string Text)> entries)
+    {
+        var failures = entries.Where(e => e.Level >= LogLevel.Warning).ToArray();
+
+        Assert.Equal(RabbitMqTopology.MaxAttempts, failures.Length);
+        Assert.All(failures[..^1], (entry, index) =>
+        {
+            Assert.Equal(LogLevel.Warning, entry.Level);
+            Assert.Contains($"attempt {index + 1} of {RabbitMqTopology.MaxAttempts}", entry.Text);
+        });
+        Assert.Equal(LogLevel.Error, failures[^1].Level);
+        Assert.Contains(Route.DeadLetterQueue, failures[^1].Text);
     }
 
     private Task PublishAsync(params long[] ids) =>
