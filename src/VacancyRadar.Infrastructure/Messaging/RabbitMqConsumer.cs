@@ -30,6 +30,9 @@ public sealed class RabbitMqConsumer<T>(
     /// <summary>How many messages RabbitMQ sends ahead, so the next one is already here when the previous one is done.</summary>
     private const int PrefetchPerWorker = 10;
 
+    /// <summary>Docker waits 10 seconds for a service to stop.</summary>
+    private static readonly TimeSpan ReturnTimeout = TimeSpan.FromSeconds(3);
+
     private static readonly string Queue = RabbitMqTopology.RouteOf<T>().Queue;
     private static readonly string DeadLetterQueue = RabbitMqTopology.RouteOf<T>().DeadLetterQueue;
 
@@ -81,18 +84,43 @@ public sealed class RabbitMqConsumer<T>(
         var working = Enumerable.Range(0, workers)
             .Select(_ => WorkAsync(channel, messages.Reader, stopped, closing.Token, ct))
             .ToArray();
+        string? consumerTag = null;
         try
         {
-            await channel.BasicConsumeAsync(Queue, autoAck: false, consumer, ct);
+            consumerTag = await channel.BasicConsumeAsync(Queue, autoAck: false, consumer, ct);
             logger.LogInformation("Reading {Queue} with {Workers} workers", Queue, workers);
             return await stopped.Task.WaitAsync(ct);
         }
         finally
         {
             // A message can be confirmed only while the channel is open, so those already begun are finished first.
-            // The others were only sent ahead: without a confirmation they return to the queue.
             await closing.CancelAsync();
             await Task.WhenAll(working);
+            if (ct.IsCancellationRequested && consumerTag is not null)
+            {
+                await ReturnUnfinishedAsync(channel, consumerTag);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gives back the messages that were only sent ahead. Closing the channel would return them too, but RabbitMQ counts that
+    /// as a failed attempt and holds them back like after an error.
+    /// </summary>
+    private async Task ReturnUnfinishedAsync(IChannel channel, string consumerTag)
+    {
+        using var timeout = new CancellationTokenSource(ReturnTimeout);
+        try
+        {
+            // First no new messages, otherwise RabbitMQ would send the returned ones here again.
+            await channel.BasicCancelAsync(consumerTag, noWait: false, timeout.Token);
+            // Zero means all messages without a confirmation. A nack is not counted as a failure, a reject would be.
+            await channel.BasicNackAsync(deliveryTag: 0, multiple: true, requeue: true, timeout.Token);
+        }
+        catch (Exception ex)
+        {
+            // Nothing is lost: they return when the channel is closed, only later.
+            logger.LogWarning(ex, "Messages of {Queue} were not returned at once", Queue);
         }
     }
 

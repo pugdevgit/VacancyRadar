@@ -1,11 +1,7 @@
-using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
@@ -14,12 +10,13 @@ using VacancyRadar.Core.Scoring;
 using VacancyRadar.Infrastructure.Messaging;
 using VacancyRadar.Infrastructure.Persistence;
 using VacancyRadar.Matcher;
-using VacancyRadar.Notifier;
 using VacancyRadar.Tests.Email;
 using VacancyRadar.Tests.Matcher;
 using VacancyRadar.Tests.Messaging;
+using VacancyRadar.Tests.Services;
 using VacancyRadar.Tests.Support;
 using VacancyRadar.Tests.Support.Database;
+using static VacancyRadar.Tests.Support.Eventually;
 
 namespace VacancyRadar.Tests.Notifier;
 
@@ -28,7 +25,7 @@ namespace VacancyRadar.Tests.Notifier;
 public sealed class NotifierServiceTests(PostgresFixture database, RabbitMqFixture rabbit, MailpitFixture mailpit)
     : IClassFixture<RabbitMqFixture>, IClassFixture<MailpitFixture>, IAsyncLifetime
 {
-    private static readonly TimeSpan BatchDelay = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan BatchDelay = TestServices.BatchDelay;
 
     private readonly HttpClient _mailpitApi = mailpit.CreateApiClient();
 
@@ -91,25 +88,32 @@ public sealed class NotifierServiceTests(PostgresFixture database, RabbitMqFixtu
         Assert.Equal(0u, await CountMessagesAsync());
     }
 
-    /// <summary>The program as in Program.cs, with settings for the test servers.</summary>
-    private IHost CreateNotifier()
+    /// <summary>
+    /// RabbitMQ delivers a message again when Notifier stopped before confirming it, and Matcher may send one twice.
+    /// </summary>
+    [Fact]
+    public async Task Repeated_messages_cause_neither_a_second_email_nor_a_second_telegram_message()
     {
-        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
-        builder.Logging.ClearProviders();
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["ConnectionStrings:VacancyRadar"] = database.ConnectionString,
-            ["RabbitMq:Host"] = rabbit.Settings.Host,
-            ["RabbitMq:Port"] = rabbit.Settings.Port.ToString(CultureInfo.InvariantCulture),
-            ["Smtp:Host"] = mailpit.Settings.Host,
-            ["Smtp:Port"] = mailpit.Settings.Port.ToString(CultureInfo.InvariantCulture),
-            ["Smtp:Security"] = "None",
-            ["Smtp:From"] = mailpit.Settings.From,
-            ["Notifier:BatchDelay"] = BatchDelay.ToString(),
-        });
-        builder.Services.AddNotifier(builder.Configuration);
-        return builder.Build();
+        await using var telegram = await FakeTelegramServer.StartAsync();
+        using var notifier = TestServices.CreateNotifier(database, rabbit, mailpit, telegram);
+        await notifier.StartAsync(Ct);
+        await CollectAndScoreAsync("1", "2");
+        await UntilAsync(async () => await CountEmailsAsync() > 0 && !telegram.Messages.IsEmpty);
+
+        var messages = await _db.Matches.Select(m => new VacancyMatched(m.TenantId, m.VacancyId)).ToListAsync(Ct);
+        var publisher = new RabbitMqPublisher(_connection, Options.Create(rabbit.Settings));
+        await publisher.PublishAsync([.. messages, .. messages, .. messages], Ct);
+
+        await UntilAsync(async () => await CountMessagesAsync() == 0);
+        // Long enough for the run that the messages cause.
+        await Task.Delay(BatchDelay * 2.5, Ct);
+        await notifier.StopAsync(Ct);
+        Assert.Equal(2, messages.Count);
+        Assert.Equal(1, await CountEmailsAsync());
+        Assert.Single(telegram.Messages);
     }
+
+    private IHost CreateNotifier() => TestServices.CreateNotifier(database, rabbit, mailpit);
 
     private async Task CollectAndScoreAsync(params string[] ids)
     {
@@ -132,14 +136,4 @@ public sealed class NotifierServiceTests(PostgresFixture database, RabbitMqFixtu
 
     private async Task<string?> ReadLastSubjectAsync() =>
         (await _mailpitApi.GetFromJsonAsync<JsonElement>("message/latest", Ct)).GetProperty("Subject").GetString();
-
-    private static async Task UntilAsync(Func<Task<bool>> condition)
-    {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        timeout.CancelAfter(TimeSpan.FromSeconds(20));
-        while (!await condition())
-        {
-            await Task.Delay(100, timeout.Token);
-        }
-    }
 }

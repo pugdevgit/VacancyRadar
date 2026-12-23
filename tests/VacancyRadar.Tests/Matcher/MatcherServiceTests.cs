@@ -1,8 +1,6 @@
-using System.Globalization;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
@@ -12,10 +10,11 @@ using VacancyRadar.Core.Scoring;
 using VacancyRadar.Core.Vacancies;
 using VacancyRadar.Infrastructure.Messaging;
 using VacancyRadar.Infrastructure.Persistence;
-using VacancyRadar.Matcher;
 using VacancyRadar.Tests.Messaging;
+using VacancyRadar.Tests.Services;
 using VacancyRadar.Tests.Support;
 using VacancyRadar.Tests.Support.Database;
+using static VacancyRadar.Tests.Support.Eventually;
 
 namespace VacancyRadar.Tests.Matcher;
 
@@ -87,6 +86,34 @@ public sealed class MatcherServiceTests(PostgresFixture database, RabbitMqFixtur
         Assert.Equal(0u, await CountMessagesAsync<VacancyCollected>());
     }
 
+    /// <summary>For example during an update: the containers are replaced whatever they are doing.</summary>
+    [Fact]
+    public async Task Matcher_stopped_in_the_middle_of_the_work_goes_on_after_its_start()
+    {
+        const int count = 400;
+        using (var matcher = CreateMatcher())
+        {
+            await matcher.StartAsync(Ct);
+            await Task.Delay(TimeSpan.FromSeconds(1), Ct);
+            var collecting = CollectAsync(Enumerable.Range(1, count).Select(i => TestVacancy($"{i}")).ToArray());
+            await UntilAsync(async () => await CountScoresAsync() >= 20, pauseMs: 10);
+            await matcher.StopAsync(Ct);
+            await collecting;
+        }
+
+        // The check at the next start would hide a lost message, so the messages are counted before it.
+        var scored = await CountScoresAsync();
+        await UntilAsync(async () => scored + await CountMessagesAsync<VacancyCollected>() >= count);
+        Assert.InRange(scored, 20, count - 1);
+
+        using var restarted = CreateMatcher();
+        await restarted.StartAsync(Ct);
+        await UntilAsync(async () => await CountScoresAsync() == count && await CountMessagesAsync<VacancyCollected>() == 0);
+        await StopWhenIdleAsync(restarted);
+        Assert.Equal(0u, await CountMessagesAsync<VacancyCollected>());
+        Assert.Equal(count, await CountAnnouncedVacanciesAsync());
+    }
+
     [Fact]
     public async Task Vacancy_whose_message_was_lost_is_scored_by_the_check_of_the_database()
     {
@@ -106,21 +133,7 @@ public sealed class MatcherServiceTests(PostgresFixture database, RabbitMqFixtur
         await matcher.StopAsync(Ct);
     }
 
-    /// <summary>The program as in Program.cs, with settings for the test servers.</summary>
-    private IHost CreateMatcher()
-    {
-        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
-        builder.Logging.ClearProviders();
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["ConnectionStrings:VacancyRadar"] = database.ConnectionString,
-            ["RabbitMq:Host"] = rabbit.Settings.Host,
-            ["RabbitMq:Workers"] = "4",
-            ["RabbitMq:Port"] = rabbit.Settings.Port.ToString(CultureInfo.InvariantCulture),
-        });
-        builder.Services.AddMatcher(builder.Configuration);
-        return builder.Build();
-    }
+    private IHost CreateMatcher() => TestServices.CreateMatcher(database, rabbit);
 
     private Task CollectAsync(params Vacancy[] vacancies) =>
         new VacancyCollector(
@@ -128,22 +141,33 @@ public sealed class MatcherServiceTests(PostgresFixture database, RabbitMqFixtur
             new Outbox(_db, new RabbitMqPublisher(_connection, Options.Create(rabbit.Settings)), NullLogger<Outbox>.Instance),
             NullLogger<VacancyCollector>.Instance).RunAsync(Ct);
 
+    /// <summary>With a connection of its own, because the collector is using the other one.</summary>
+    private async Task<int> CountScoresAsync()
+    {
+        await using var db = new VacancyRadarDbContext(
+            new DbContextOptionsBuilder<VacancyRadarDbContext>().UseNpgsql(database.ConnectionString).Options);
+        return await db.Matches.CountAsync(Ct);
+    }
+
+    /// <summary>Takes the messages for the notifier from the queue; some vacancies may have several.</summary>
+    private async Task<int> CountAnnouncedVacanciesAsync()
+    {
+        await using var channel = await _connection.OpenChannelAsync(null, Ct);
+        var ids = new HashSet<long>();
+        while (await channel.BasicGetAsync(RabbitMqTopology.RouteOf<VacancyMatched>().Queue, autoAck: true, Ct) is { } message)
+        {
+            ids.Add(JsonSerializer.Deserialize<VacancyMatched>(message.Body.Span, JsonSerializerOptions.Web)!.VacancyId);
+        }
+
+        return ids.Count;
+    }
+
     private static Vacancy TestVacancy(string id) => TestVacancies.Create(id, DateTimeOffset.UtcNow);
 
     private async Task<uint> CountMessagesAsync<T>()
     {
         await using var channel = await _connection.OpenChannelAsync(null, Ct);
         return await channel.MessageCountAsync(RabbitMqTopology.RouteOf<T>().Queue, Ct);
-    }
-
-    private static async Task UntilAsync(Func<Task<bool>> condition)
-    {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        timeout.CancelAfter(TimeSpan.FromSeconds(20));
-        while (!await condition())
-        {
-            await Task.Delay(100, timeout.Token);
-        }
     }
 
     private sealed class FixedSource(IReadOnlyList<Vacancy> vacancies) : IVacancySource

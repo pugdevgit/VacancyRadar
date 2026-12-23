@@ -67,7 +67,7 @@ RSS ──► Collector ──► PostgreSQL
 - For Notifier a message is only a signal: it waits 30 seconds after the first one, then sends everything unsent from the database in one email. It also checks the database at startup and every 30 minutes: this covers a lost message and a mail server that was down. Only one Notifier may run at a time.
 - Each consumer has its own durable quorum queue. A failed message is retried by RabbitMQ itself with a growing delay (30 seconds, then a minute and so on, about 20 minutes in total); after 10 failures it goes to a dead-letter queue and waits there for a person. Only this last failure is logged as an error, the ones before it as warnings. After the cause is fixed, the messages are moved back in the management panel of RabbitMQ.
 - A message counts as sent only after RabbitMQ has confirmed it. Sender and receiver both create the queues, so the order in which services start does not matter.
-- Reading and sending use separate connections. A stopping service finishes the messages its workers have begun and starts no other: the rest returns to the queue.
+- Reading and sending use separate connections. A stopping service finishes the messages its workers have begun and starts no other: it gives the rest back to the queue, where they can be taken at once. A stop does not count as a failed attempt.
 - All services share one database (an intentional simplification).
 
 ### Repository structure
@@ -247,7 +247,7 @@ Read endpoints query `DbContext` directly with a projection to the response (no 
 - Concurrent writes: several threads save the same vacancy at the same time; one row remains in the database.
 - Integration: PostgreSQL in Testcontainers with the same migrations, applied by the same Flyway image as in Docker Compose. Api endpoints are tested through `WebApplicationFactory` (Microsoft.AspNetCore.Mvc.Testing) against that database.
 - Emails: the real SMTP code sends to Mailpit in Testcontainers, the same image as in Docker Compose.
-- Messages: the real code talks to RabbitMQ in Testcontainers, the same image as in Docker Compose; the tests also restart the server, delete a queue and stop a consumer in the middle of a message. The whole way from a scored vacancy to an email in Mailpit is tested with the real Notifier, and the way from a collected vacancy to the message for Notifier with the real Matcher.
+- Messages: the real code talks to RabbitMQ in Testcontainers, the same image as in Docker Compose; the tests also restart the server, delete a queue and stop a consumer in the middle of a message. The whole way from a scored vacancy to an email in Mailpit is tested with the real Notifier, and the way from a collected vacancy to the message for Notifier with the real Matcher, also when it is stopped in the middle of the work. One more test runs Collector, Matcher and Notifier together, with fictional feeds and a local server instead of Telegram: every suitable vacancy must come exactly once by email and once in Telegram.
 - Test feeds in the repository are fictional. Copies of real feeds are kept only locally, in a folder listed in `.gitignore`.
 
 ## 11. Out of scope

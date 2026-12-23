@@ -171,6 +171,26 @@ public sealed class RabbitMqConsumerTests(RabbitMqFixture rabbit) : IAsyncLifeti
         await UntilAsync(async () => await CountAsync(Route.Queue) == 1);
     }
 
+    /// <summary>A service that is restarted often must not send good messages to the dead-letter queue.</summary>
+    [Fact]
+    public async Task Stopping_is_not_counted_as_a_failed_attempt()
+    {
+        _handler.OnMessage = (_, _, ct) => Task.Delay(Timeout.Infinite, ct);
+        await PublishAsync(1, 2);
+
+        for (var restart = 1; restart <= RabbitMqTopology.MaxAttempts + 1; restart++)
+        {
+            var seen = _handler.Seen.Count;
+            await _consumer.StartAsync(Ct);
+            await UntilAsync(() => _handler.Seen.Count > seen);
+            await _consumer.StopAsync(Ct).WaitAsync(Patience, Ct);
+        }
+
+        await UntilAsync(async () => await CountAsync(Route.Queue) == 2);
+        Assert.Equal(0u, await CountAsync(Route.DeadLetterQueue));
+        Assert.DoesNotContain(_logger.Entries, e => e.Level >= LogLevel.Warning);
+    }
+
     [Fact]
     public async Task Stopping_service_finishes_the_current_message_and_starts_no_other()
     {

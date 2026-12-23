@@ -172,7 +172,7 @@ The project follows KISS: something is added when it is needed. This is what was
 | Words are compared as they are, without word forms; the title has no extra weight | Simple rules are easy to explain and to correct in the filter | – |
 | Work format, city, English and experience are found by text patterns and may be missed | Unknown values are flagged, so a mistake rarely hides a vacancy | – |
 | A DOU company with a comma in its name is split wrongly | It is rare, and only the company and the city in the email look wrong | – |
-| If the program stops right after sending, the email comes again | A repeated email is better than a lost vacancy ([D27](docs/decisions.md#d27-send-first-then-mark-as-sent)) | stage 3 |
+| If the program stops right after sending, the email comes again | A repeated email is better than a lost vacancy ([D27](docs/decisions.md#d27-send-first-then-mark-as-sent)) | – |
 | All users would share one Telegram chat | There is one user, and a chat for each one needs a login first | stage 4 |
 | Bounced emails are not tracked | The only recipient is the owner of the program | – |
 | Applications have no history of statuses and cannot be deleted | The current status is enough for a personal list | – |
