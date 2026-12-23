@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Threading.Channels;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -11,7 +12,8 @@ using VacancyRadar.Core.Messaging;
 namespace VacancyRadar.Infrastructure.Messaging;
 
 /// <summary>
-/// Reads the queue of one message type and passes the messages to <see cref="IMessageHandler{T}"/> one by one.
+/// Reads the queue of one message type and passes the messages to <see cref="IMessageHandler{T}"/>.
+/// They go through a bounded <see cref="Channel{T}"/> to a fixed number of workers, so their order is not kept.
 /// A message leaves the queue only after it was handled, so a crash in between repeats it instead of losing it.
 /// Reading has a connection of its own, not the one for sending. RabbitMQ recommends it: a server without memory blocks
 /// connections that send, but handled messages can still be confirmed. Besides, closing a channel waits for the handler and
@@ -26,12 +28,10 @@ public sealed class RabbitMqConsumer<T>(
     public TimeSpan ReconnectDelay { get; init; } = TimeSpan.FromSeconds(5);
 
     /// <summary>How many messages RabbitMQ sends ahead, so the next one is already here when the previous one is done.</summary>
-    private const ushort Prefetch = 10;
+    private const int PrefetchPerWorker = 10;
 
     private static readonly string Queue = RabbitMqTopology.RouteOf<T>().Queue;
     private static readonly string DeadLetterQueue = RabbitMqTopology.RouteOf<T>().DeadLetterQueue;
-
-    private Task _currentMessage = Task.CompletedTask;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -60,11 +60,15 @@ public sealed class RabbitMqConsumer<T>(
     {
         await using var connection = new RabbitMqConnection(options, topology);
         await using var channel = await connection.OpenChannelAsync(channelOptions: null, ct);
-        await channel.BasicQosAsync(prefetchSize: 0, Prefetch, global: false, ct);
+        var workers = options.Value.Workers;
+        var prefetch = workers * PrefetchPerWorker;
+        await channel.BasicQosAsync(prefetchSize: 0, (ushort)prefetch, global: false, ct);
 
+        // RabbitMQ never sends more unconfirmed messages than this, so there is always room and writing does not wait.
+        var messages = Channel.CreateBounded<Delivery>(prefetch);
         var stopped = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var consumer = new AsyncEventingBasicConsumer(channel);
-        consumer.ReceivedAsync += (_, delivery) => _currentMessage = HandleAsync(channel, delivery, ct);
+        consumer.ReceivedAsync += (_, e) => messages.Writer.WriteAsync(Delivery.CopyOf(e), CancellationToken.None).AsTask();
         // Raised both when the connection is lost and when RabbitMQ cancels only this consumer,
         // for example because somebody has deleted the queue.
         consumer.UnregisteredAsync += (_, _) =>
@@ -73,31 +77,58 @@ public sealed class RabbitMqConsumer<T>(
             return Task.CompletedTask;
         };
 
-        await channel.BasicConsumeAsync(Queue, autoAck: false, consumer, ct);
-        logger.LogInformation("Reading {Queue}", Queue);
+        using var closing = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var working = Enumerable.Range(0, workers)
+            .Select(_ => WorkAsync(channel, messages.Reader, stopped, closing.Token, ct))
+            .ToArray();
         try
         {
+            await channel.BasicConsumeAsync(Queue, autoAck: false, consumer, ct);
+            logger.LogInformation("Reading {Queue} with {Workers} workers", Queue, workers);
             return await stopped.Task.WaitAsync(ct);
         }
         finally
         {
-            // A message can be confirmed only while the channel is open, so the current one is finished first.
-            await _currentMessage.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            // A message can be confirmed only while the channel is open, so those already begun are finished first.
+            // The others were only sent ahead: without a confirmation they return to the queue.
+            await closing.CancelAsync();
+            await Task.WhenAll(working);
         }
     }
 
-    private async Task HandleAsync(IChannel channel, BasicDeliverEventArgs delivery, CancellationToken ct)
+    /// <summary>Handles messages one by one until <paramref name="closing"/>. Never throws.</summary>
+    private async Task WorkAsync(
+        IChannel channel, ChannelReader<Delivery> messages, TaskCompletionSource<string> stopped,
+        CancellationToken closing, CancellationToken ct)
     {
-        if (ct.IsCancellationRequested)
+        try
         {
-            // Sent ahead, but the service is stopping: without a confirmation the message returns to the queue.
-            return;
+            // Not ReadAllAsync: it would first hand out everything that was sent ahead.
+            while (await messages.WaitToReadAsync(closing))
+            {
+                if (messages.TryRead(out var delivery))
+                {
+                    await HandleAsync(channel, delivery, ct);
+                }
+            }
         }
+        catch (OperationCanceledException) when (closing.IsCancellationRequested)
+        {
+            // Normal shutdown or a lost connection.
+        }
+        catch (Exception ex)
+        {
+            // The message could not be confirmed, so the channel is useless: reading starts again with all workers.
+            stopped.TrySetException(ex);
+        }
+    }
 
+    private async Task HandleAsync(IChannel channel, Delivery delivery, CancellationToken ct)
+    {
         T message;
         try
         {
-            message = JsonSerializer.Deserialize<T>(delivery.Body.Span, MessageJson.Options)
+            message = JsonSerializer.Deserialize<T>(delivery.Body, MessageJson.Options)
                 ?? throw new JsonException("The message is null.");
         }
         catch (JsonException ex)
@@ -142,9 +173,16 @@ public sealed class RabbitMqConsumer<T>(
     }
 
     /// <summary>The number of this attempt, from 1.</summary>
-    private static long AttemptOf(BasicDeliverEventArgs delivery) =>
+    private static long AttemptOf(Delivery delivery) =>
         // A message moved back from the dead-letter queue still has the old header the first time, so it is not enough.
-        delivery.Redelivered && delivery.BasicProperties.Headers?.TryGetValue("x-delivery-count", out var failures) == true
+        delivery.Redelivered && delivery.Headers?.TryGetValue("x-delivery-count", out var failures) == true
             ? Convert.ToInt64(failures, CultureInfo.InvariantCulture) + 1
             : 1;
+
+    private sealed record Delivery(ulong DeliveryTag, bool Redelivered, IDictionary<string, object?>? Headers, byte[] Body)
+    {
+        /// <summary>The library uses the memory of the body again as soon as it has passed the message on.</summary>
+        public static Delivery CopyOf(BasicDeliverEventArgs e) =>
+            new(e.DeliveryTag, e.Redelivered, e.BasicProperties.Headers, e.Body.ToArray());
+    }
 }

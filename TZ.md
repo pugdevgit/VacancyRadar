@@ -67,7 +67,7 @@ RSS ──► Collector ──► PostgreSQL
 - For Notifier a message is only a signal: it waits 30 seconds after the first one, then sends everything unsent from the database in one email. It also checks the database at startup and every 30 minutes: this covers a lost message and a mail server that was down. Only one Notifier may run at a time.
 - Each consumer has its own durable quorum queue. A failed message is retried by RabbitMQ itself with a growing delay (30 seconds, then a minute and so on, about 20 minutes in total); after 10 failures it goes to a dead-letter queue and waits there for a person. Only this last failure is logged as an error, the ones before it as warnings. After the cause is fixed, the messages are moved back in the management panel of RabbitMQ.
 - A message counts as sent only after RabbitMQ has confirmed it. Sender and receiver both create the queues, so the order in which services start does not matter.
-- Reading and sending use separate connections. A stopping service finishes the current message and starts no other: the rest returns to the queue.
+- Reading and sending use separate connections. A stopping service finishes the messages its workers have begun and starts no other: the rest returns to the queue.
 - All services share one database (an intentional simplification).
 
 ### Repository structure
@@ -228,7 +228,7 @@ Read endpoints query `DbContext` directly with a projection to the response (no 
 - Logs never contain passwords, email addresses or full vacancy texts. Mail server errors may quote the address, so only the failed step and the status code are logged.
 
 ### Concurrency
-- Processing via `Channels` with a bounded number of workers.
+- A service handles several messages at once: they go through a bounded `Channel` to a fixed number of workers (`RabbitMq:Workers`). Matcher has 4, because each message waits for the database and RabbitMQ; Notifier has 1, because a message is only a signal there. The order of messages is not kept, and nothing depends on it.
 - `CancellationToken` is supported everywhere.
 - A unique index and `ON CONFLICT` protect against duplicates during concurrent writes.
 

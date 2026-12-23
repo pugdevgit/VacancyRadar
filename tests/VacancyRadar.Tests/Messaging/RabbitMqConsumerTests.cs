@@ -22,6 +22,7 @@ public sealed class RabbitMqConsumerTests(RabbitMqFixture rabbit) : IAsyncLifeti
     private readonly RabbitMqConnection _connection = rabbit.CreateConnection();
     private readonly RecordingHandler _handler = new();
     private readonly RecordingLogger<RabbitMqConsumer<VacancyCollected>> _logger = new();
+    private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private ServiceProvider _services = null!;
     private RabbitMqConsumer<VacancyCollected> _consumer = null!;
 
@@ -33,9 +34,15 @@ public sealed class RabbitMqConsumerTests(RabbitMqFixture rabbit) : IAsyncLifeti
         _services = new ServiceCollection()
             .AddScoped<IMessageHandler<VacancyCollected>>(_ => _handler)
             .BuildServiceProvider();
+        UseWorkers(1);
+    }
+
+    private void UseWorkers(int workers)
+    {
+        var settings = rabbit.Settings;
+        settings.Workers = workers;
         _consumer = new RabbitMqConsumer<VacancyCollected>(
-            Options.Create(rabbit.Settings), RabbitMqFixture.Topology, _services.GetRequiredService<IServiceScopeFactory>(),
-            _logger)
+            Options.Create(settings), RabbitMqFixture.Topology, _services.GetRequiredService<IServiceScopeFactory>(), _logger)
         {
             ReconnectDelay = TimeSpan.FromMilliseconds(200),
         };
@@ -43,6 +50,8 @@ public sealed class RabbitMqConsumerTests(RabbitMqFixture rabbit) : IAsyncLifeti
 
     public async ValueTask DisposeAsync()
     {
+        // A failed test must not leave a handler waiting: the consumer would never stop.
+        _release.TrySetResult();
         await _consumer.StopAsync(CancellationToken.None);
         _consumer.Dispose();
         await _connection.DisposeAsync();
@@ -165,14 +174,13 @@ public sealed class RabbitMqConsumerTests(RabbitMqFixture rabbit) : IAsyncLifeti
     [Fact]
     public async Task Stopping_service_finishes_the_current_message_and_starts_no_other()
     {
-        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _handler.OnMessage = (_, _, _) => release.Task;
+        _handler.OnMessage = (_, _, _) => _release.Task;
         await PublishAsync(1, 2);
         await _consumer.StartAsync(Ct);
         await UntilAsync(() => _handler.Seen.Count == 1);
 
         var stop = _consumer.StopAsync(Ct);
-        release.SetResult();
+        _release.SetResult();
         await stop.WaitAsync(Patience, Ct);
 
         // Only the second message is back; the first one is confirmed, although the stop had already begun.
@@ -180,6 +188,70 @@ public sealed class RabbitMqConsumerTests(RabbitMqFixture rabbit) : IAsyncLifeti
         await Task.Delay(TimeSpan.FromMilliseconds(300), Ct);
         Assert.Equal(1u, await CountAsync(Route.Queue));
         Assert.Equal([1L], _handler.Seen);
+    }
+
+    [Fact]
+    public async Task Workers_handle_messages_at_the_same_time_but_not_more_than_allowed()
+    {
+        UseWorkers(4);
+        _handler.OnMessage = (_, _, _) => _release.Task;
+        await PublishAsync(1, 2, 3, 4, 5, 6);
+
+        await _consumer.StartAsync(Ct);
+        await UntilAsync(() => _handler.Seen.Count == 4);
+        await Task.Delay(TimeSpan.FromMilliseconds(300), Ct);
+        Assert.Equal(4, _handler.Seen.Count);
+
+        _release.SetResult();
+        await UntilAsync(() => _handler.Seen.Count == 6);
+    }
+
+    [Fact]
+    public async Task Slow_message_does_not_hold_up_the_others()
+    {
+        UseWorkers(2);
+        _handler.OnMessage = (id, _, _) => id == 1 ? _release.Task : Task.CompletedTask;
+        await PublishAsync(1, 2, 3, 4, 5);
+
+        await _consumer.StartAsync(Ct);
+        await UntilAsync(() => _handler.Seen.Count == 5);
+    }
+
+    /// <summary>The library reuses the memory of a message, so without a copy the workers would read parts of later ones.</summary>
+    [Fact]
+    public async Task Every_message_reaches_exactly_one_worker_unchanged()
+    {
+        UseWorkers(4);
+        _handler.OnMessage = (_, _, _) => Task.Delay(1, Ct);
+        var ids = Enumerable.Range(1, 500).Select(i => (long)i * 1_000_003).ToArray();
+        await PublishAsync(ids);
+
+        await _consumer.StartAsync(Ct);
+        await UntilAsync(() => _handler.Seen.Count >= ids.Length);
+        await _consumer.StopAsync(Ct);
+
+        Assert.Equal(ids, _handler.Seen.Order());
+        Assert.DoesNotContain(_logger.Entries, e => e.Level >= LogLevel.Warning);
+        Assert.Equal(0u, await CountAsync(Route.Queue));
+    }
+
+    [Fact]
+    public async Task Stopping_service_finishes_the_messages_of_all_workers_and_returns_the_rest()
+    {
+        UseWorkers(4);
+        _handler.OnMessage = (_, _, _) => _release.Task;
+        await PublishAsync(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
+        await _consumer.StartAsync(Ct);
+        await UntilAsync(() => _handler.Seen.Count == 4);
+
+        var stop = _consumer.StopAsync(Ct);
+        _release.SetResult();
+        await stop.WaitAsync(Patience, Ct);
+
+        await UntilAsync(async () => await CountAsync(Route.Queue) > 0);
+        await Task.Delay(TimeSpan.FromMilliseconds(300), Ct);
+        Assert.Equal(6u, await CountAsync(Route.Queue));
+        Assert.Equal(4, _handler.Seen.Count);
     }
 
     /// <summary>With one connection for reading and sending this took 20 seconds, longer than Docker waits.</summary>
@@ -217,6 +289,27 @@ public sealed class RabbitMqConsumerTests(RabbitMqFixture rabbit) : IAsyncLifeti
         await PublishAsync(2);
 
         await UntilAsync(() => _handler.Seen.Contains(2));
+    }
+
+    /// <summary>Otherwise the service would look healthy and handle fewer and fewer messages.</summary>
+    [Fact]
+    public async Task Reading_starts_again_when_a_worker_breaks()
+    {
+        _handler.OnMessage = (_, attempt, _) => attempt == 1 ? throw new InvalidOperationException("Once") : Task.CompletedTask;
+        // An error outside the handler, so nothing catches it before the worker ends.
+        _logger.OnEntry = text =>
+        {
+            if (text.StartsWith("Handling", StringComparison.Ordinal))
+            {
+                throw new IOException("The disk is full.");
+            }
+        };
+        await PublishAsync(1);
+
+        await _consumer.StartAsync(Ct);
+
+        await UntilAsync(() => _handler.Seen.Count == 2);
+        await UntilAsync(async () => await CountAsync(Route.Queue) == 0);
     }
 
     [Fact]

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using VacancyRadar.Core.Messaging;
 using VacancyRadar.Infrastructure.Messaging;
+using VacancyRadar.Tests.Support;
 
 namespace VacancyRadar.Tests.Messaging;
 
@@ -23,12 +24,25 @@ public sealed class MessagingConfigurationTests
     [InlineData("Port", "0")]
     [InlineData("Port", "65536")]
     [InlineData("Timeout", "00:00:00")]
+    [InlineData("Workers", "0")]
+    [InlineData("Workers", "33")]
     public void Wrong_setting_is_named_in_the_error(string name, string value)
     {
         var error = Assert.Throws<OptionsValidationException>(
             () => Read(new() { [$"{RabbitMqOptions.SectionName}:{name}"] = value }));
 
         Assert.StartsWith($"{RabbitMqOptions.SectionName}:{name}", error.Message);
+    }
+
+    [Theory]
+    [InlineData("VacancyRadar.Matcher", 4)]
+    [InlineData("VacancyRadar.Notifier", 1)]
+    public void Every_service_has_its_number_of_workers(string service, int expected)
+    {
+        var options = ServiceConfiguration.Load(service, "Production")
+            .GetSection(RabbitMqOptions.SectionName).Get<RabbitMqOptions>() ?? new RabbitMqOptions();
+
+        Assert.Equal(expected, options.Workers);
     }
 
     [Fact]

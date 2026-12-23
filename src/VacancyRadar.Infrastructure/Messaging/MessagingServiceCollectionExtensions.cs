@@ -15,6 +15,9 @@ public static class MessagingServiceCollectionExtensions
             .Validate(o => !string.IsNullOrWhiteSpace(o.Host), $"{section}:Host is not configured.")
             .Validate(o => o.Port is > 0 and <= 65535, $"{section}:Port must be from 1 to 65535.")
             .Validate(o => o.Timeout > TimeSpan.Zero, $"{section}:Timeout must be above zero.")
+            .Validate(
+                o => o.Workers is >= 1 and <= RabbitMqOptions.MostWorkers,
+                $"{section}:Workers must be from 1 to {RabbitMqOptions.MostWorkers}.")
             .ValidateOnStart();
 
         services.AddSingleton(new RabbitMqTopology(RabbitMqTopology.DefaultRetryDelay));

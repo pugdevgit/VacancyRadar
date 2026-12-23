@@ -44,6 +44,7 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 | D36 | [Telegram: a second channel with its own mark](#d36-telegram-a-second-channel-with-its-own-mark) | 2026-12-23 |
 | D37 | [Outbox in Collector](#d37-outbox-in-collector) | 2026-12-23 |
 | D38 | [Failed messages are moved back in the RabbitMQ panel](#d38-failed-messages-are-moved-back-in-the-rabbitmq-panel) | 2026-12-23 |
+| D39 | [Several messages at once through a Channel](#d39-several-messages-at-once-through-a-channel) | 2026-12-23 |
 
 ## D01. .NET 10 LTS with central build settings
 - **Decision.** .NET 10 (LTS), SDK pinned in `global.json` with `rollForward: latestPatch`. Nullable reference types, latest analyzers and `TreatWarningsAsErrors` for every project in [Directory.Build.props](../Directory.Build.props). Package versions in one place with Central Package Management ([Directory.Packages.props](../Directory.Packages.props)).
@@ -249,3 +250,19 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 - **Why.** Such messages are rare, and vacancies are not lost without them: Matcher and Notifier also check the database every 30 minutes. Sending again makes sense only after a person has fixed the cause.
 - **Found on the way.** Every failure had the same line in the log, "RabbitMQ delivers it again later", also the last one, where it was not true. The number of failures comes in the header `x-delivery-count`, but a message moved back still has the old number at its first delivery; the consumer uses the header only for repeated deliveries.
 - **Limits.** Nobody is told about a dead message, it is only in the log and in the panel.
+
+## D39. Several messages at once through a Channel
+- **Decision.** [RabbitMqConsumer.cs](../src/VacancyRadar.Infrastructure/Messaging/RabbitMqConsumer.cs) puts the messages into a bounded `Channel`, and a fixed number of workers handle them. The number is the setting `RabbitMq:Workers`: 4 in Matcher, 1 in Notifier, where a message is only a signal.
+- **Alternatives.** `ConsumerDispatchConcurrency` of RabbitMQ.Client (one setting, enough for this task and the first choice in a project where concurrency is not the subject); `Parallel.ForEachAsync` (made for a list that ends, for an endless stream it needs a `Channel` anyway); `SemaphoreSlim` (the queue and the shutdown would be written by hand); `BlockingCollection` (a waiting worker holds a thread); TPL Dataflow (made for chains of several steps); reading the two sites in parallel (saves less than a second every 30 minutes); several copies of Matcher (makes sense with Kubernetes, and works already).
+- **Why.** A message mostly waits for the database and for the confirmation of RabbitMQ, so workers do not compete for the processor. The size of the channel and the shutdown are under control: the workers finish what they have begun, the rest is not confirmed and returns to the queue. `ReadAllAsync` does not fit here, because it first hands out everything that was sent ahead.
+- **Measured.** 2,000 made-up vacancies, one filter, all in Docker on one computer, two runs each, messages per second:
+
+  | Workers | Run 1 | Run 2 |
+  |---|---|---|
+  | 1 | 102 | 104 |
+  | 2 | 152 | 156 |
+  | 4 | 257 | 269 |
+  | 8 | 452 | 430 |
+
+  Real vacancies come a few at a time, so one worker would be enough today; 4 is a small number with a clear gain.
+- **Watch out.** RabbitMQ.Client uses the memory of a message again as soon as its event handler returns, so the body is copied before it goes to a worker. The order of messages is not kept, and nothing depends on it.

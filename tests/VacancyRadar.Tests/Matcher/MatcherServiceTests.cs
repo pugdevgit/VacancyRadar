@@ -115,6 +115,7 @@ public sealed class MatcherServiceTests(PostgresFixture database, RabbitMqFixtur
         {
             ["ConnectionStrings:VacancyRadar"] = database.ConnectionString,
             ["RabbitMq:Host"] = rabbit.Settings.Host,
+            ["RabbitMq:Workers"] = "4",
             ["RabbitMq:Port"] = rabbit.Settings.Port.ToString(CultureInfo.InvariantCulture),
         });
         builder.Services.AddMatcher(builder.Configuration);
