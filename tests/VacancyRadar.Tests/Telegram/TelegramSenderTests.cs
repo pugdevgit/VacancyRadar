@@ -25,6 +25,7 @@ public sealed class TelegramSenderTests : IDisposable
         {
             ["Telegram:BotToken"] = Token,
             ["Telegram:ChatId"] = "-1001234567890",
+            ["Telegram:UserEmail"] = "user@example.com",
         }).Build();
         _services = new ServiceCollection()
             .AddLogging(logging => logging.SetMinimumLevel(LogLevel.Trace).AddProvider(_logs))
@@ -50,6 +51,13 @@ public sealed class TelegramSenderTests : IDisposable
         Assert.StartsWith("<b>2 new vacancies</b>", body.GetProperty("text").GetString());
         Assert.True(body.GetProperty("link_preview_options").GetProperty("is_disabled").GetBoolean());
     }
+
+    [Theory]
+    [InlineData("user@example.com", true)]
+    [InlineData("User@Example.com", true)]
+    [InlineData("other@example.com", false)]
+    public void Chat_belongs_to_one_user(string email, bool expected) =>
+        Assert.Equal(expected, _services.GetRequiredService<INotificationSender>().CanReach(email));
 
     [Theory]
     [InlineData(400, """{"ok":false,"error_code":400,"description":"Bad Request: chat not found"}""", "status 400, Bad Request: chat not found")]

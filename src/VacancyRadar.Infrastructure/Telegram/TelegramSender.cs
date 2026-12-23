@@ -16,6 +16,9 @@ public sealed class TelegramSender(HttpClient httpClient, IOptions<TelegramOptio
 
     public NotificationChannel Channel => NotificationChannel.Telegram;
 
+    /// <summary>There is one chat, and it belongs to one user. Case does not matter, like in the database.</summary>
+    public bool CanReach(string email) => string.Equals(email, options.Value.UserEmail, StringComparison.OrdinalIgnoreCase);
+
     public async IAsyncEnumerable<IReadOnlyList<long>> SendAsync(
         UnsentVacancies unsent, [EnumeratorCancellation] CancellationToken ct)
     {

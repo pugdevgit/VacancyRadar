@@ -16,9 +16,9 @@ public interface INotificationRepository
         NotificationChannel channel, long tenantId, IReadOnlyList<long> vacancyIds, CancellationToken ct);
 
     /// <summary>
-    /// For the time while Telegram is off: what was sent by email will not be sent to Telegram when it is turned on.
+    /// For a user without Telegram: what was sent by email will not be sent to Telegram when it is turned on.
     /// </summary>
-    Task SkipTelegramForSentByEmailAsync(CancellationToken ct);
+    Task SkipTelegramForSentByEmailAsync(long tenantId, CancellationToken ct);
 }
 
 /// <summary>Vacancies to send to one user; never empty.</summary>

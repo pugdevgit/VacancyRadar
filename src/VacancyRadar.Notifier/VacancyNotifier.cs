@@ -15,7 +15,9 @@ public sealed class VacancyNotifier(
     ILogger<VacancyNotifier> logger)
 {
     private readonly INotificationSender[] _senders = senders.ToArray();
-    private bool TelegramIsOff => _senders.All(sender => sender.Channel != NotificationChannel.Telegram);
+
+    private bool HasTelegram(string email) =>
+        _senders.Any(sender => sender.Channel == NotificationChannel.Telegram && sender.CanReach(email));
 
     public async Task<NotificationSummary> RunAsync(CancellationToken ct)
     {
@@ -36,6 +38,11 @@ public sealed class VacancyNotifier(
 
         foreach (var unsent in await notifications.GetUnsentAsync(sender.Channel, ct))
         {
+            if (!sender.CanReach(unsent.Email))
+            {
+                continue;
+            }
+
             try
             {
                 await foreach (var sentIds in sender.SendAsync(unsent, ct))
@@ -43,9 +50,9 @@ public sealed class VacancyNotifier(
                     // Marked only after sending: an error in between repeats the message, the other order would lose it.
                     // The message is already out, so a shutdown must not interrupt these steps.
                     await notifications.MarkAsSentAsync(sender.Channel, unsent.TenantId, sentIds, CancellationToken.None);
-                    if (TelegramIsOff)
+                    if (!HasTelegram(unsent.Email))
                     {
-                        await notifications.SkipTelegramForSentByEmailAsync(CancellationToken.None);
+                        await notifications.SkipTelegramForSentByEmailAsync(unsent.TenantId, CancellationToken.None);
                     }
 
                     messages++;

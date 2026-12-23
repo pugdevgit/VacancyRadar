@@ -35,6 +35,9 @@ public static partial class TelegramServiceCollectionExtensions
                     || long.TryParse(o.ChatId, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _),
                 $"{name}:ChatId must be a number.")
             .Validate(
+                o => !string.IsNullOrWhiteSpace(o.UserEmail),
+                $"{name}:UserEmail must be set: the email of the user the chat belongs to.")
+            .Validate(
                 o => o.ApiUrl.IsAbsoluteUri && (o.ApiUrl.Scheme == Uri.UriSchemeHttps || o.ApiUrl.IsLoopback),
                 $"{name}:ApiUrl must be an https address.")
             .ValidateOnStart();

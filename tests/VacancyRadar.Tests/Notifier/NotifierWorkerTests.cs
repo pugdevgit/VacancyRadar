@@ -148,7 +148,7 @@ public sealed class NotifierWorkerTests : IDisposable
         public Task MarkAsSentAsync(
             NotificationChannel channel, long tenantId, IReadOnlyList<long> vacancyIds, CancellationToken ct) => Task.CompletedTask;
 
-        public Task SkipTelegramForSentByEmailAsync(CancellationToken ct) => Task.CompletedTask;
+        public Task SkipTelegramForSentByEmailAsync(long tenantId, CancellationToken ct) => Task.CompletedTask;
 
         private TaskCompletionSource Waiting(int run) =>
             _waiting.GetOrAdd(run, _ => new(TaskCreationOptions.RunContinuationsAsynchronously));
@@ -157,6 +157,8 @@ public sealed class NotifierWorkerTests : IDisposable
     private sealed class NoSender : INotificationSender
     {
         public NotificationChannel Channel => NotificationChannel.Email;
+
+        public bool CanReach(string email) => true;
 
         public IAsyncEnumerable<IReadOnlyList<long>> SendAsync(UnsentVacancies unsent, CancellationToken ct) =>
             AsyncEnumerable.Empty<IReadOnlyList<long>>();

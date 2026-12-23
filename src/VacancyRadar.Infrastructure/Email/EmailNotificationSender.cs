@@ -8,6 +8,8 @@ public sealed class EmailNotificationSender(IEmailSender sender) : INotification
 {
     public NotificationChannel Channel => NotificationChannel.Email;
 
+    public bool CanReach(string email) => true;
+
     public async IAsyncEnumerable<IReadOnlyList<long>> SendAsync(
         UnsentVacancies unsent, [EnumeratorCancellation] CancellationToken ct)
     {

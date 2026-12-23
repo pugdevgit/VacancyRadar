@@ -23,6 +23,7 @@ namespace VacancyRadar.Tests.Notifier;
 public sealed class VacancyNotifierTests(PostgresFixture database) : IAsyncLifetime
 {
     private const string User = "user@example.com";
+    private const string Other = "other@example.com";
 
     private static readonly VacancyFilter DotNet = new(
         new Dictionary<string, int> { [".NET"] = 10, ["Redis"] = 5 }, new Dictionary<string, int>(), Threshold: 10,
@@ -217,7 +218,7 @@ public sealed class VacancyNotifierTests(PostgresFixture database) : IAsyncLifet
         await AddVacanciesAsync(Vacancy("1", "First .NET"), Vacancy("2", "Second .NET"), Vacancy("3", "Third .NET"));
 
         Assert.Equal(1, (await ScoreAndNotifyAsync()).Failed);
-        Assert.Equal(2, _telegram.Sent.Count);
+        Assert.Equal(2, _telegram.SentTo.Count);
 
         _telegram.FailAfter = null;
         Assert.Equal(new NotificationSummary(1, 1, 0), await ScoreAndNotifyAsync());
@@ -238,6 +239,56 @@ public sealed class VacancyNotifierTests(PostgresFixture database) : IAsyncLifet
         await ScoreAndNotifyAsync();
 
         Assert.Equal([2], _telegram.Sent);
+    }
+
+    [Fact]
+    public async Task Telegram_gets_only_the_vacancies_of_its_user()
+    {
+        _telegram = new FakeTelegram { OnlyFor = User };
+        await SaveFilterAsync(DotNet);
+        await SaveFilterAsync(DotNet with { Threshold = 15 }, Other);
+        await AddVacanciesAsync(Vacancy("1", "Only for the first .NET"), Vacancy("2", "For both .NET Redis"));
+
+        Assert.Equal(new NotificationSummary(Messages: 4, Vacancies: 5, Failed: 0), await ScoreAndNotifyAsync());
+
+        Assert.Equal([User, Other], _sender.Sent.Select(e => e.To));
+        Assert.Equal([(1, User), (2, User)], _telegram.SentTo.Order());
+        // Nothing waits for a channel that the other user does not have, also after the user gets it.
+        _telegram.OnlyFor = null;
+        Assert.Equal(new NotificationSummary(0, 0, 0), await ScoreAndNotifyAsync());
+    }
+
+    /// <summary>After a sent email nothing is left for Telegram, so only a failed one shows whether the chat is checked.</summary>
+    [Fact]
+    public async Task Failed_email_of_a_user_without_telegram_does_not_go_to_the_chat_of_another()
+    {
+        _telegram = new FakeTelegram { OnlyFor = User };
+        _sender.FailFor = Other;
+        await SaveFilterAsync(DotNet, Other);
+        await AddVacanciesAsync(Vacancy("1", "First .NET"));
+
+        Assert.Equal(new NotificationSummary(0, 0, Failed: 1), await ScoreAndNotifyAsync());
+        Assert.Empty(_telegram.SentTo);
+
+        _sender.FailFor = null;
+        Assert.Equal(new NotificationSummary(1, 1, 0), await ScoreAndNotifyAsync());
+        Assert.Empty(_telegram.SentTo);
+    }
+
+    [Fact]
+    public async Task Email_to_a_user_without_telegram_does_not_cancel_what_waits_for_telegram()
+    {
+        _telegram = new FakeTelegram { OnlyFor = User, FailAfter = 0 };
+        await SaveFilterAsync(DotNet);
+        await AddVacanciesAsync(Vacancy("1", "First .NET"));
+        await ScoreAndNotifyAsync();
+        await SaveFilterAsync(DotNet, Other);
+        await ScoreAndNotifyAsync();
+        Assert.Equal([User, Other], _sender.Sent.Select(e => e.To));
+
+        _telegram.FailAfter = null;
+        Assert.Equal(new NotificationSummary(1, 1, 0), await ScoreAndNotifyAsync());
+        Assert.Equal([(1, User)], _telegram.SentTo);
     }
 
     /// <summary>Without a new score such a vacancy would wait for Telegram forever: only up-to-date scores are sent.</summary>
@@ -300,23 +351,30 @@ public sealed class VacancyNotifierTests(PostgresFixture database) : IAsyncLifet
     {
         public NotificationChannel Channel => NotificationChannel.Telegram;
 
-        public List<long> Sent { get; } = [];
+        public List<(long Id, string Email)> SentTo { get; } = [];
+
+        public IEnumerable<long> Sent => SentTo.Select(s => s.Id);
+
+        /// <summary>Whose chat it is; null means every user has one.</summary>
+        public string? OnlyFor { get; set; }
 
         /// <summary>How many messages are accepted before Telegram goes down; null when it works.</summary>
         public int? FailAfter { get; set; }
+
+        public bool CanReach(string email) => OnlyFor is null || email == OnlyFor;
 
         public async IAsyncEnumerable<IReadOnlyList<long>> SendAsync(
             UnsentVacancies unsent, [EnumeratorCancellation] CancellationToken ct)
         {
             foreach (var vacancy in unsent.Vacancies)
             {
-                if (Sent.Count >= FailAfter)
+                if (SentTo.Count >= FailAfter)
                 {
                     throw new InvalidOperationException("Telegram is down.");
                 }
 
                 await Task.Yield();
-                Sent.Add(vacancy.Id);
+                SentTo.Add((vacancy.Id, unsent.Email));
                 yield return [vacancy.Id];
             }
         }

@@ -55,7 +55,7 @@ public sealed class ConcurrentScoresTests(PostgresFixture database) : IAsyncLife
         await setup.Database.ExecuteSqlAsync(
             $"SELECT 1 FROM matches WHERE vacancy_id = {ids.Order().ElementAt(ids.Count / 2)} FOR UPDATE", Ct);
         var marking = channel is null
-            ? new NotificationRepository(notifier).SkipTelegramForSentByEmailAsync(Ct)
+            ? new NotificationRepository(notifier).SkipTelegramForSentByEmailAsync(tenantId, Ct)
             : new NotificationRepository(notifier).MarkAsSentAsync(channel.Value, tenantId, ids, Ct);
         await UntilWaitingAsync(connections: 1);
         var scoring = new MatchRepository(matcher).SaveAsync(filter, scores, Ct);

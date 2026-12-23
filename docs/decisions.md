@@ -49,6 +49,7 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 | D41 | [A stop is not a failed attempt](#d41-a-stop-is-not-a-failed-attempt) | 2026-12-23 |
 | D42 | [Keycloak with its settings in the repository](#d42-keycloak-with-its-settings-in-the-repository) | 2026-12-23 |
 | D43 | [The Api checks tokens itself, the login can be off](#d43-the-api-checks-tokens-itself-the-login-can-be-off) | 2026-12-23 |
+| D44 | [The Telegram chat belongs to one user](#d44-the-telegram-chat-belongs-to-one-user) | 2026-12-23 |
 
 ## D01. .NET 10 LTS with central build settings
 - **Decision.** .NET 10 (LTS), SDK pinned in `global.json` with `rollForward: latestPatch`. Nullable reference types, latest analyzers and `TreatWarningsAsErrors` for every project in [Directory.Build.props](../Directory.Build.props). Package versions in one place with Central Package Management ([Directory.Packages.props](../Directory.Packages.props)).
@@ -297,3 +298,10 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 - **Why.** A check by signature needs no network, so known tokens work also while Keycloak is off. The email is already the user of this system: the filter belongs to it and the vacancies are sent to it, so the owner finds everything after the login. Endpoints do not know the mode: only `ICurrentTenant` and one access rule differ.
 - **Closed by default.** An endpoint needs no line of code to be protected, and a test asks every address of the running Api without a token. Without the login the rule lets everyone in. The first version opened the endpoints with a setting of FastEndpoints; it is kept for the whole process, and in the tests one Api opened the endpoints of another.
 - **Limits.** A cancelled token works until it ends, 5 minutes plus 30 seconds for different clocks. A user with a new email starts with empty data. If the Api starts while Keycloak is off, it refuses every token until Keycloak is back, and the log says why. Swagger UI does not renew the token: after 5 minutes press "Authorize" again.
+
+## D44. The Telegram chat belongs to one user
+- **Decision.** The setting `Telegram:UserEmail` says whose chat is in the settings. Only this user gets messages in Telegram, the others get emails. A channel says itself whether it can reach a user (`CanReach` in [INotificationSender.cs](../src/VacancyRadar.Core/Notifications/INotificationSender.cs)). Without the setting Notifier does not start with Telegram on.
+- **Alternatives.** Every user connects a chat with a one-time code sent to the bot (the right way for a real service, but it needs a new table, reading the messages of the bot and protection of the codes, for one real user); the user enters the number of the chat (simple, but a wrong number sends the vacancies to a stranger); no Telegram in the mode with several users (the owner would lose it by turning the login on).
+- **Why.** With several users one common chat would show the vacancies of one person to another. One setting closes this now, and with chats in the database only `CanReach` and the number of the chat would change.
+- **The marks.** An email to a user without Telegram closes both marks, but only of this user: the vacancies of the owner may still wait for Telegram at that moment.
+- **Limits.** Only one user has Telegram.

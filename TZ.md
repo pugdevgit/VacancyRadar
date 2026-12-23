@@ -160,7 +160,7 @@ The same vacancy published on two sites is stored as two rows; cross-source dupl
 
 Vacancies are shared by everyone; filters, scores and applications belong to a user (`tenant_id`).
 Deleting a user deletes their filter, scores and applications, but not vacancies. A vacancy with an application cannot be deleted.
-An empty optional field of a filter means "any". An empty `notified_at` means the email has not been sent yet, an empty `telegram_notified_at` the same for Telegram. A vacancy sent by email while Telegram is off gets both marks, so turning Telegram on does not send old vacancies.
+An empty optional field of a filter means "any". An empty `notified_at` means the email has not been sent yet, an empty `telegram_notified_at` the same for Telegram. A vacancy sent by email while Telegram is off, or to a user without Telegram, gets both marks, so turning Telegram on does not send old vacancies.
 The schema changes only through Flyway migrations. EF Core does not create or alter tables.
 EF Core is used for regular operations, Dapper for search and reports.
 
@@ -190,7 +190,7 @@ EF Core is used for regular operations, Dapper for search and reports.
 - A second way of delivery next to email, added to Notifier after it becomes a service of its own. It reaches the phone without a mail server and without access to the mailbox of the user.
 - Messages are sent through the Telegram Bot API with `HttpClient`, without a separate library: one method is enough.
 - The bot token is a secret (`.env` or user secrets, never the repository or logs; the token is part of the request address, so addresses of these requests are not logged). Without a token the channel is off, and email works as before.
-- The chat id is a setting next to the token: until there is a login, all users share one chat.
+- The chat id is a setting next to the token, and so is the email of the user this chat belongs to (`Telegram:UserEmail`, in Docker Compose the same `TENANT_EMAIL`). Only this user gets Telegram messages, the others get emails: vacancies of one user must not come to the chat of another.
 - Each channel has its own mark in `matches`, so a failure of one neither stops nor repeats the other. A vacancy is scored again after a filter change until both channels have it.
 - One message has the whole list. Telegram allows 4096 characters, so a longer list is split between vacancies, and every part is marked right after it is sent: a failure in the middle repeats nothing.
 

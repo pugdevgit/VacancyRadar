@@ -91,7 +91,7 @@ public class NotifierConfigurationTests
     [InlineData("123:abc", "42", new[] { NotificationChannel.Email, NotificationChannel.Telegram })]
     public async Task Telegram_is_off_until_it_is_configured(string? token, string? chatId, NotificationChannel[] expected)
     {
-        await using var provider = Build(new() { ["Telegram:BotToken"] = token, ["Telegram:ChatId"] = chatId });
+        await using var provider = Build(new() { ["Telegram:BotToken"] = token, ["Telegram:ChatId"] = chatId, ["Telegram:UserEmail"] = "user@example.com" });
         await using var scope = provider.CreateAsyncScope();
 
         Assert.Equal(expected, scope.ServiceProvider.GetServices<INotificationSender>().Select(s => s.Channel));
@@ -105,12 +105,14 @@ public class NotifierConfigurationTests
     [InlineData("123:secret\n", "42", "Telegram:BotToken")]
     [InlineData("123:secret", "@secret", "Telegram:ChatId")]
     [InlineData("123:secret", "42", "Telegram:ApiUrl", "http://example.com")] // the token would travel unencrypted
+    [InlineData("123:secret", "42", "Telegram:UserEmail", "https://example.com", "")] // otherwise nobody would get messages
     public async Task Wrong_telegram_setting_is_rejected_without_showing_it(
-        string token, string chatId, string key, string apiUrl = "https://example.com")
+        string token, string chatId, string key, string apiUrl = "https://example.com", string userEmail = "user@example.com")
     {
         await using var provider = Build(new()
         {
             ["Telegram:BotToken"] = token, ["Telegram:ChatId"] = chatId, ["Telegram:ApiUrl"] = apiUrl,
+            ["Telegram:UserEmail"] = userEmail,
         });
 
         var error = Assert.Throws<OptionsValidationException>(

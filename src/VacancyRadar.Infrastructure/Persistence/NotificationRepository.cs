@@ -77,15 +77,15 @@ public sealed class NotificationRepository(VacancyRadarDbContext db) : INotifica
             ct);
     }
 
-    public async Task SkipTelegramForSentByEmailAsync(CancellationToken ct) =>
+    public async Task SkipTelegramForSentByEmailAsync(long tenantId, CancellationToken ct) =>
         await db.Database.ExecuteSqlAsync(
             $"""
             WITH locked AS (
-                SELECT tenant_id, vacancy_id FROM matches
-                WHERE notified_at IS NOT NULL AND telegram_notified_at IS NULL
-                ORDER BY tenant_id, vacancy_id FOR UPDATE)
+                SELECT vacancy_id FROM matches
+                WHERE tenant_id = {tenantId} AND notified_at IS NOT NULL AND telegram_notified_at IS NULL
+                ORDER BY vacancy_id FOR UPDATE)
             UPDATE matches SET telegram_notified_at = now()
-            FROM locked WHERE matches.tenant_id = locked.tenant_id AND matches.vacancy_id = locked.vacancy_id
+            FROM locked WHERE matches.tenant_id = {tenantId} AND matches.vacancy_id = locked.vacancy_id
             """,
             ct);
 }

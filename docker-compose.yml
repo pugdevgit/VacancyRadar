@@ -208,6 +208,8 @@ services:
       # Telegram is off while both are empty.
       Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:-}
       Telegram__ChatId: ${TELEGRAM_CHAT_ID:-}
+      # The chat belongs to you; other users get only emails.
+      Telegram__UserEmail: ${TENANT_EMAIL:-}
 
 volumes:
   postgres-data:

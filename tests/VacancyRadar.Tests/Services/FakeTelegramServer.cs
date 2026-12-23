@@ -20,6 +20,7 @@ internal sealed class FakeTelegramServer : IAsyncDisposable
         ["Telegram:ApiUrl"] = _app.Urls.Single(),
         ["Telegram:BotToken"] = "123456:TEST-token",
         ["Telegram:ChatId"] = "1",
+        ["Telegram:UserEmail"] = "user@example.com",
     };
 
     public static async Task<FakeTelegramServer> StartAsync()
