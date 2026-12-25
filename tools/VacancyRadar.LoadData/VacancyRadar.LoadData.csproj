@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Texts\*.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\VacancyRadar.Core\VacancyRadar.Core.csproj" />
+    <ProjectReference Include="..\..\src\VacancyRadar.Infrastructure\VacancyRadar.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

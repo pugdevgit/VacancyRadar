@@ -1,0 +1,42 @@
+We are looking for a {level} {tech} developer to join our team in {city}.
+{company} builds software for logistics, and our customers work in {number} countries.
+{company} is a product company with offices in {city} and {city}.
+You will design, develop and support services written with {tech} and {tech}.
+You will take part in moving a large monolith to microservices.
+You will review the code of your colleagues and share your knowledge with junior developers.
+You will write unit and integration tests and take care of the quality of the code.
+You will work closely with analysts, designers and testers.
+You will improve the performance of queries that read millions of rows.
+You will plan the architecture of new modules together with the team lead.
+At least {number} years of commercial experience with {tech}.
+Good knowledge of {tech}, {tech} and {tech}.
+Experience with {tech} is a must, {tech} will be a plus.
+Understanding of object-oriented programming, SOLID principles and design patterns.
+Hands-on experience with relational databases, indexes and transactions.
+Experience with message brokers such as {tech} or {tech}.
+Knowledge of {tech} and continuous delivery.
+Experience in high-load systems with more than {number} thousand requests per second.
+English: {english} or higher, you will talk to the customer every day.
+English level: {english}.
+Ability to explain technical decisions in simple words.
+Nice to have: {tech}, {tech}, {tech}.
+Experience with payment systems, banking or insurance would be an advantage.
+Our stack: {tech}, {tech}, {tech}, {tech}.
+The team has {number} developers, two testers and a product owner.
+The project is a platform for online education used by {number} thousand students.
+The project is a trading system for a European bank.
+The project started {number} years ago and is growing fast.
+We work in two-week sprints and release every {number} days.
+Fully remote work or an office in {city}, the choice is yours.
+The working day is flexible, but we meet online every morning.
+Paid vacation of {number} working days and paid sick leave.
+Medical insurance after the trial period.
+Compensation of courses, books and conferences up to {number} percent.
+A competitive salary that is reviewed every {number} months.
+No bureaucracy, no overtime and no tracking of working hours.
+We provide modern equipment and an additional monitor.
+The interview has two stages: a technical conversation and a meeting with the customer.
+We answer every candidate within {number} working days.
+Send us your resume and tell us about your most interesting project.
+{company} supports volunteers and donates every month.
+Reservation from mobilization is possible for our employees.

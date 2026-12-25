@@ -163,6 +163,18 @@ Swagger UI is then at http://localhost:5256/swagger. Collector, Matcher and Noti
 Stop the container of the same service first, for example `docker compose stop notifier`: two Notifiers may send the same email twice,
 and of two Collectors or Matchers you do not know which one gets the work.
 
+### Load tests
+
+A million fictional vacancies live in a database of their own, on port 5433, so they never get to your mailbox:
+
+```
+docker compose -f docker-compose.load.yml run --rm flyway
+dotnet run --project tools/VacancyRadar.LoadData -c Release -- 1000000
+```
+
+It takes about two minutes and 2 GB. The program refuses a database that already has data.
+`docker compose -f docker-compose.load.yml down -v` deletes everything.
+
 ## Intentional simplifications
 
 The project follows KISS: something is added when it is needed. This is what was left out on purpose.

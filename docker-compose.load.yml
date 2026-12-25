@@ -1,0 +1,35 @@
+# A database of its own for load tests (TZ §9): a million fictional vacancies must never get to the working one,
+# where Matcher would score them and Notifier would send them.
+# Start and create the tables: docker compose -f docker-compose.load.yml run --rm flyway
+# Fill:   dotnet run --project tools/VacancyRadar.LoadData -c Release -- 1000000
+# Delete: docker compose -f docker-compose.load.yml down -v
+name: vacancyradar-load
+
+services:
+  # The same image and settings as in the working system.
+  postgres:
+    extends:
+      file: docker-compose.yml
+      service: postgres
+    restart: "no"
+    # PostgreSQL shares the parts of a large query between processes; the 64 MB of Docker are not enough for that.
+    shm_size: 1g
+    environment:
+      POSTGRES_DB: vacancyradar
+      POSTGRES_USER: vacancyradar
+      # Not a secret: the data is fictional, and the port is open only to this computer.
+      POSTGRES_PASSWORD: load
+    ports: !override
+      - "127.0.0.1:5433:5432"
+
+  flyway:
+    extends:
+      file: docker-compose.yml
+      service: flyway
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/vacancyradar
+      FLYWAY_USER: vacancyradar
+      FLYWAY_PASSWORD: load
+
+volumes:
+  postgres-data:

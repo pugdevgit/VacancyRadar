@@ -88,12 +88,14 @@ src/
   VacancyRadar.Matcher/         stage 3
   VacancyRadar.Notifier/        stage 3
 tests/
+tools/VacancyRadar.LoadData/    fictional vacancies for load tests, stage 5
 db/migrations/                  Flyway SQL migrations
 keycloak/                       settings of the login server, stage 4
 src/*/Dockerfile                one per service; built from the repository root
 deploy/k8s/                     stage 6
 .github/workflows/
 docker-compose.yml
+docker-compose.load.yml         database for load tests, stage 5
 .env.example
 ```
 
@@ -243,7 +245,7 @@ Read endpoints query `DbContext` directly with a projection to the response (no 
 - Statements that change several rows of `vacancies` or `matches` lock them in the order of the key. Without a common order two of them can wait for each other (a deadlock), and PostgreSQL cancels one.
 
 ### Performance (stage 5)
-- One million synthetic vacancies (`generate_series`), bulk loading via `COPY`.
+- One million fictional vacancies in a database of its own (`docker-compose.load.yml`), so the working system never sees them. They are made by a small program (`tools/VacancyRadar.LoadData`) and loaded via `COPY`. The same command always gives the same data: otherwise "before" and "after" could not be compared.
 - k6 load tests.
 - Optimization based on measurements: `EXPLAIN (ANALYZE, BUFFERS)`, GIN index, keyset pagination.
 - Before/after results in `docs/performance.md`.
