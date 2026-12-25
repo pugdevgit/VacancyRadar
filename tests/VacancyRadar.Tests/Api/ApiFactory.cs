@@ -1,6 +1,8 @@
 using System.Net.Http.Headers;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using VacancyRadar.Core.Vacancies;
 using VacancyRadar.Infrastructure.Persistence;
@@ -11,7 +13,7 @@ namespace VacancyRadar.Tests.Api;
 /// Runs the real Api in memory with its real Program.cs, pointed at the given database.
 /// Production is the default environment, so tests see what is deployed (for example, no developer error page).
 /// </summary>
-internal sealed class ApiFactory(string connectionString, string environment = "Production") : WebApplicationFactory<Program>
+internal sealed partial class ApiFactory(string connectionString, string environment = "Production") : WebApplicationFactory<Program>
 {
     /// <summary>A port where nothing listens: the connection is refused at once.</summary>
     public const string UnreachableDatabase =
@@ -42,6 +44,21 @@ internal sealed class ApiFactory(string connectionString, string environment = "
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return client;
     }
+
+    /// <summary>
+    /// Every method and path of the running program, so tests find new endpoints by themselves.
+    /// Parameters in a path are replaced with the given value.
+    /// </summary>
+    public (string Method, string Path)[] ListAddresses(string parameter) =>
+        Services.GetServices<EndpointDataSource>()
+            .SelectMany(source => source.Endpoints).OfType<RouteEndpoint>().Distinct()
+            .SelectMany(endpoint =>
+                (endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? ["GET"]).Select(method =>
+                    (method, "/" + RouteParameter().Replace(endpoint.RoutePattern.RawText!.TrimStart('/'), parameter))))
+            .ToArray();
+
+    [GeneratedRegex(@"\{[^}]+\}")]
+    private static partial Regex RouteParameter();
 
     /// <summary>Saves vacancies the way the collector does, through the Api's own repository registration.</summary>
     public async Task SeedAsync(params Vacancy[] vacancies)

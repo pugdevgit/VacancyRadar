@@ -2,8 +2,6 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
-using System.Text.RegularExpressions;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -19,7 +17,7 @@ namespace VacancyRadar.Tests.Api;
 
 /// <summary>The Api with a login: which tokens it accepts and whose data they open.</summary>
 [Collection(DatabaseCollection.Name)]
-public sealed partial class LoginTests(PostgresFixture database) : IAsyncLifetime
+public sealed class LoginTests(PostgresFixture database) : IAsyncLifetime
 {
     private FakeLoginServer _login = null!;
     private ApiFactory _api = null!;
@@ -45,28 +43,23 @@ public sealed partial class LoginTests(PostgresFixture database) : IAsyncLifetim
     {
         var client = _api.CreateClient();
         var open = new List<string>();
-        var endpoints = _api.Services.GetServices<EndpointDataSource>()
-            .SelectMany(source => source.Endpoints).OfType<RouteEndpoint>().Distinct().ToArray();
-        foreach (var endpoint in endpoints)
+        var addresses = _api.ListAddresses("1");
+        foreach (var (method, path) in addresses)
         {
-            var path = "/" + RouteParameter().Replace(endpoint.RoutePattern.RawText!.TrimStart('/'), "1");
-            foreach (var method in endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? ["GET"])
+            using var response = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path), Ct);
+            if (response.StatusCode != HttpStatusCode.Unauthorized)
             {
-                using var response = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path), Ct);
-                if (response.StatusCode != HttpStatusCode.Unauthorized)
-                {
-                    open.Add($"{method} {path}");
-                }
-                else
-                {
-                    AssertProblem(response, HttpStatusCode.Unauthorized);
-                    Assert.Equal("Bearer", response.Headers.WwwAuthenticate.Single().Scheme);
-                }
+                open.Add($"{method} {path}");
+            }
+            else
+            {
+                AssertProblem(response, HttpStatusCode.Unauthorized);
+                Assert.Equal("Bearer", response.Headers.WwwAuthenticate.Single().Scheme);
             }
         }
 
         Assert.Equal(["GET /health"], open);
-        Assert.True(endpoints.Length >= 7);
+        Assert.True(addresses.Length >= 7);
     }
 
     [Fact]
@@ -209,7 +202,4 @@ public sealed partial class LoginTests(PostgresFixture database) : IAsyncLifetim
 
     private async Task<FilterDetails> GetFilterAsync(string email) =>
         (await _api.CreateClient(_login.CreateToken(email)).GetFromJsonAsync<FilterDetails>("/filters", Ct))!;
-
-    [GeneratedRegex(@"\{[^}]+\}")]
-    private static partial Regex RouteParameter();
 }

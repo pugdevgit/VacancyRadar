@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -8,6 +9,7 @@ using VacancyRadar.Core.Messaging;
 using VacancyRadar.Core.Scoring;
 using VacancyRadar.Infrastructure.Messaging;
 using VacancyRadar.Infrastructure.Persistence;
+using VacancyRadar.Tests.Api;
 using VacancyRadar.Tests.Email;
 using VacancyRadar.Tests.Messaging;
 using VacancyRadar.Tests.Support.Database;
@@ -20,7 +22,7 @@ namespace VacancyRadar.Tests.Services;
 /// The real collector, matcher and notifier with PostgreSQL, RabbitMQ and Mailpit; only the sites and Telegram are made up.
 /// </summary>
 [Collection(DatabaseCollection.Name)]
-public sealed class WholeChainTests(PostgresFixture database, RabbitMqFixture rabbit, MailpitFixture mailpit)
+public sealed partial class WholeChainTests(PostgresFixture database, RabbitMqFixture rabbit, MailpitFixture mailpit)
     : IClassFixture<RabbitMqFixture>, IClassFixture<MailpitFixture>, IAsyncLifetime
 {
     // The two feeds have seven valid vacancies, one of them for a DevOps engineer.
@@ -98,6 +100,35 @@ public sealed class WholeChainTests(PostgresFixture database, RabbitMqFixture ra
         await AssertEverythingCameOnceAsync();
     }
 
+    /// <summary>The goal of the login: two users save their filters through the Api, and each gets only what suits them.</summary>
+    [Fact]
+    public async Task Every_user_gets_only_the_vacancies_of_their_own_filter()
+    {
+        await using (var login = await FakeLoginServer.StartAsync())
+        await using (var api = new ApiFactory(database.ConnectionString) { Login = login.Address })
+        {
+            foreach (var (email, word) in new[] { ("user@example.com", "Senior"), ("other@example.com", "DevOps") })
+            {
+                var filter = new { threshold = 10, keywords = new Dictionary<string, int> { [word] = 10 } };
+                (await api.CreateClient(login.CreateToken(email)).PutAsJsonAsync("/filters", filter, Ct)).EnsureSuccessStatusCode();
+            }
+        }
+
+        await RunAsync(TestServices.CreateCollector(database, rabbit), async () =>
+            await CountMessagesAsync<VacancyCollected>() == Collected);
+        await RunAsync(TestServices.CreateMatcher(database, rabbit), async () =>
+            await _db.Matches.CountAsync(Ct) == 2 * Collected && await CountMessagesAsync<VacancyCollected>() == 0);
+        await RunAsync(TestServices.CreateNotifier(database, rabbit, mailpit, _telegram), async () =>
+            await CountUnsentAsync() == 0);
+
+        var emails = (await ReadEmailsAsync()).OrderBy(email => email.To).ToArray();
+        Assert.Equal(["other@example.com", "user@example.com"], emails.Select(email => email.To));
+        Assert.Equal(["100007"], VacanciesIn(emails[0].Text));
+        Assert.Equal(["100002", "200002"], VacanciesIn(emails[1].Text));
+        // The chat belongs to the first user.
+        Assert.Equal(["100002", "200002"], VacanciesIn(Assert.Single(_telegram.Messages)));
+    }
+
     /// <summary>Runs one service until the condition is met, and a little longer to see what else it does.</summary>
     private static async Task RunAsync(IHost service, Func<Task<bool>> condition)
     {
@@ -116,7 +147,7 @@ public sealed class WholeChainTests(PostgresFixture database, RabbitMqFixture ra
             .Join(_db.Vacancies, m => m.VacancyId, v => v.Id, (_, v) => v.Url).ToListAsync(Ct);
         Assert.Equal(Suitable, links.Count);
 
-        var emails = await ReadEmailsAsync();
+        var emails = (await ReadEmailsAsync()).Select(email => email.Text).ToArray();
         Assert.All(links, link => Assert.Equal(1, CountOf(link, emails)));
         Assert.All(links, link => Assert.Equal(1, CountOf(link, _telegram.Messages)));
 
@@ -127,14 +158,22 @@ public sealed class WholeChainTests(PostgresFixture database, RabbitMqFixture ra
 
     private static int CountOf(string link, IEnumerable<string> texts) => texts.Sum(text => text.Split(link).Length - 1);
 
-    private async Task<string[]> ReadEmailsAsync()
+    /// <summary>The numbers of the vacancies in the links to the two sites.</summary>
+    private static IEnumerable<string> VacanciesIn(string text) =>
+        VacancyNumber().Matches(text).Select(match => match.Value).Distinct().Order();
+
+    [GeneratedRegex(@"\b[12]0000[0-9]\b")]
+    private static partial Regex VacancyNumber();
+
+    private async Task<(string To, string Text)[]> ReadEmailsAsync()
     {
         var list = await _mailpitApi.GetFromJsonAsync<JsonElement>("messages", Ct);
-        var texts = new List<string>();
+        var texts = new List<(string, string)>();
         foreach (var email in list.GetProperty("messages").EnumerateArray())
         {
             var full = await _mailpitApi.GetFromJsonAsync<JsonElement>($"message/{email.GetProperty("ID").GetString()}", Ct);
-            texts.Add(full.GetProperty("Text").GetString()!);
+            var to = Assert.Single(full.GetProperty("To").EnumerateArray()).GetProperty("Address").GetString()!;
+            texts.Add((to, full.GetProperty("Text").GetString()!));
         }
 
         return [.. texts];
