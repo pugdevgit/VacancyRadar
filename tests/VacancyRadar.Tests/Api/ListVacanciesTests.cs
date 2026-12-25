@@ -97,14 +97,56 @@ public sealed class ListVacanciesTests(PostgresFixture database) : IAsyncLifetim
     }
 
     [Theory]
+    [InlineData("postgresql", "title", "text")] // case does not matter, both fields are searched
+    [InlineData("docker  POSTGRESQL", "text")] // all words, in any order
+    [InlineData("досвід", "ukrainian")]
+    [InlineData("100%", "percent")] // not "anything after 100"
+    [InlineData("c_sharp", "underscore")]
+    [InlineData(@"a\b", "slash")]
+    [InlineData("nothing")]
+    public async Task Search_finds_vacancies_with_all_words(string search, params string[] expected)
+    {
+        await SeedTextsAsync(
+            ("title", "PostgreSQL Developer", "Text"), ("text", "Developer", "We use PostgreSQL and Docker"),
+            ("ukrainian", "Розробник", "Досвід від 3 років"), ("percent", "Developer", "100% remote"),
+            ("more", "Developer", "1000 people"), ("underscore", "Developer", "c_sharp"), ("other", "Developer", "c-sharp, Docker"),
+            ("slash", "Developer", @"a\b"));
+
+        Assert.Equal(expected.Order(), (await SearchAsync(search)).Order());
+    }
+
+    [Fact]
+    public async Task Search_works_together_with_source_order_and_limit()
+    {
+        await _api.SeedAsync(TestVacancies.Many(4)
+            .Append(TestVacancies.Create("9", TestVacancies.BaseTime.AddDays(9)) with { Source = VacancySources.Dou }).ToArray());
+
+        var response = await _api.CreateClient().GetFromJsonAsync<ListVacanciesResponse>(
+            "/vacancies?search=fictional&source=djinni&limit=2", Ct);
+
+        Assert.Equal(["Fictional .NET Developer 4", "Fictional .NET Developer 3"], response!.Items.Select(v => v.Title));
+    }
+
+    [Theory]
     [InlineData("limit=0")]
     [InlineData("limit=101")]
     [InlineData("limit=abc")]
     [InlineData("source=unknown")]
+    [InlineData("search=")]
+    [InlineData("search=%20C%20")]
     public async Task Invalid_parameters_return_400_problem_details(string query)
     {
         var response = await _api.CreateClient().GetAsync($"/vacancies?{query}", Ct);
 
         AssertProblem(response, HttpStatusCode.BadRequest);
     }
+
+    /// <summary>The company carries the name of the vacancy, because it is not searched.</summary>
+    private Task SeedTextsAsync(params (string Name, string Title, string Text)[] vacancies) =>
+        _api.SeedAsync(vacancies.Select(v =>
+            TestVacancies.Create(v.Name) with { Company = v.Name, Title = v.Title, Description = v.Text }).ToArray());
+
+    private async Task<IEnumerable<string?>> SearchAsync(string search) =>
+        (await _api.CreateClient().GetFromJsonAsync<ListVacanciesResponse>(
+            $"/vacancies?search={Uri.EscapeDataString(search)}", Ct))!.Items.Select(v => v.Company);
 }

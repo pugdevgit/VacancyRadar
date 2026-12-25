@@ -15,5 +15,11 @@ public sealed class ListVacanciesValidator : Validator<ListVacanciesRequest>
             .Must(source => VacancySources.All.Contains(source))
             .When(r => r.Source is not null)
             .WithMessage($"Source must be one of: {string.Join(", ", VacancySources.All)}.");
+
+        // Spaces do not count: one letter would find almost every vacancy.
+        RuleFor(r => r.Search)
+            .Must(search => search!.Trim().Length is >= ListVacanciesRequest.MinSearchLength and <= ListVacanciesRequest.MaxSearchLength)
+            .When(r => r.Search is not null)
+            .WithMessage($"Search must have from {ListVacanciesRequest.MinSearchLength} to {ListVacanciesRequest.MaxSearchLength} characters.");
     }
 }

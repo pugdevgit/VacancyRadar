@@ -173,6 +173,14 @@ dotnet run --project tools/VacancyRadar.LoadData -c Release -- 1000000
 ```
 
 It takes about two minutes and 2 GB. The program refuses a database that already has data.
+Then k6 sends requests to an Api next to this database and prints a table:
+
+```
+docker compose -f docker-compose.load.yml up -d --build api
+docker compose -f docker-compose.load.yml run --rm k6
+```
+
+The results and what they mean: [docs/performance.md](docs/performance.md).
 `docker compose -f docker-compose.load.yml down -v` deletes everything.
 
 ## Intentional simplifications
@@ -200,5 +208,6 @@ The project follows KISS: something is added when it is needed. This is what was
 ## More
 
 - [docs/decisions.md](docs/decisions.md): technical decisions, their alternatives and reasons
+- [docs/performance.md](docs/performance.md): load tests with a million vacancies
 - [TZ.md](TZ.md): the specification
-- [PLAN.md](PLAN.md): stages, progress and a log with what went wrong. Next: a load test with a million vacancies, Kubernetes
+- [PLAN.md](PLAN.md): stages, progress and a log with what went wrong. Next: a faster search, Kubernetes

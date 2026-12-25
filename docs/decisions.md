@@ -53,6 +53,7 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 | D45 | [Separate data is checked by a test of all addresses](#d45-separate-data-is-checked-by-a-test-of-all-addresses) | 2026-12-25 |
 | D46 | [A limit of requests for every user](#d46-a-limit-of-requests-for-every-user) | 2026-12-25 |
 | D47 | [A million fictional vacancies in a database of their own](#d47-a-million-fictional-vacancies-in-a-database-of-their-own) | 2026-12-25 |
+| D48 | [k6 with a fixed number of requests per second](#d48-k6-with-a-fixed-number-of-requests-per-second) | 2026-12-26 |
 
 ## D01. .NET 10 LTS with central build settings
 - **Decision.** .NET 10 (LTS), SDK pinned in `global.json` with `rollForward: latestPatch`. Nullable reference types, latest analyzers and `TreatWarningsAsErrors` for every project in [Directory.Build.props](../Directory.Build.props). Package versions in one place with Central Package Management ([Directory.Packages.props](../Directory.Packages.props)).
@@ -328,3 +329,10 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 - **COPY against INSERT.** 100 thousand vacancies: 8 seconds with `COPY`, 66 with a prepared `INSERT` for each row in one transaction. `INSERT` waits for an answer after every row, `COPY` sends one stream. The million takes 84.5 seconds. `COPY` has no `ON CONFLICT`, so it does not fit Collector, which must skip known vacancies.
 - **Protection.** The program fills only an empty database, so a wrong address cannot damage the working one.
 - **Limits.** The texts are put together from about a hundred sentences, so there are fewer different words than in real ones, and an index for the search will be smaller.
+
+## D48. k6 with a fixed number of requests per second
+- **Decision.** [vacancies.js](../load/vacancies.js) sends a given number of requests per second, whatever the answers are. k6, the Api and PostgreSQL run in [docker-compose.load.yml](../docker-compose.load.yml), each with fixed limits of processors and memory. The results are in [performance.md](performance.md).
+- **Alternatives.** A fixed number of users who wait for an answer (when the server is slow, they send less, so the server chooses its load itself and the numbers look better than they are); k6 installed on the computer (one more program with a version of its own); NBomber, a load tester for .NET (tests in C#, but k6 is named in many job postings); BenchmarkDotNet (measures code, not a running service).
+- **A simple search first.** `search` was added with `ILIKE` only to have a "before" for the same address. Without it there would be nothing to compare the index with. Deep pages are compared in SQL, not in the Api: a page number would become part of the Api and would have to be removed again.
+- **Why the limits.** Without them k6 would take processors from the Api, and the numbers would depend on what else the computer does. The limit of requests for each user is raised there, otherwise it would be measured instead of the Api.
+- **Limits.** Everything runs on one computer, so there is no network between the user and the Api. The numbers are good for a comparison, not as a promise for a server.

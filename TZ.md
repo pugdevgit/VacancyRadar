@@ -95,7 +95,8 @@ src/*/Dockerfile                one per service; built from the repository root
 deploy/k8s/                     stage 6
 .github/workflows/
 docker-compose.yml
-docker-compose.load.yml         database for load tests, stage 5
+docker-compose.load.yml         database, Api and k6 for load tests, stage 5
+load/                           k6 scenarios, stage 5
 .env.example
 ```
 
@@ -201,7 +202,7 @@ EF Core is used for regular operations, Dapper for search and reports.
 | Method | Purpose | Stage |
 |---|---|---|
 | `GET /vacancies` | newest vacancies, filter by source, `limit` up to 100 | 1 |
-| `GET /vacancies` | full-text search and keyset pagination | 5 |
+| `GET /vacancies` | `search` in the title and the description, all words must occur; first with `ILIKE` for the "before" measurement, then full-text search and keyset pagination | 5 |
 | `GET /vacancies/{id}` | a single vacancy | 1 |
 | `GET /health` | health check | 1 |
 | `GET /filters`, `PUT /filters` | user filters | 2 |
@@ -246,7 +247,7 @@ Read endpoints query `DbContext` directly with a projection to the response (no 
 
 ### Performance (stage 5)
 - One million fictional vacancies in a database of its own (`docker-compose.load.yml`), so the working system never sees them. They are made by a small program (`tools/VacancyRadar.LoadData`) and loaded via `COPY`. The same command always gives the same data: otherwise "before" and "after" could not be compared.
-- k6 load tests.
+- k6 load tests in Docker next to that database. The Api, PostgreSQL and k6 have fixed limits of processors and memory, the same before and after. The load is a number of requests per second, not a number of users: users who wait for a slow server send less and hide the problem.
 - Optimization based on measurements: `EXPLAIN (ANALYZE, BUFFERS)`, GIN index, keyset pagination.
 - Before/after results in `docs/performance.md`.
 

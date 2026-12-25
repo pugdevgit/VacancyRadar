@@ -7,10 +7,14 @@ namespace VacancyRadar.Api.Features.Vacancies.ListVacancies;
 /// <summary>Query parameters of <c>GET /vacancies</c>, for example <c>?source=djinni&amp;limit=50</c>.</summary>
 /// <param name="Limit">How many of the newest vacancies to return.</param>
 /// <param name="Source">Only vacancies from this source; all sources when not set.</param>
+/// <param name="Search">Words that must all occur in the title or the description; case does not matter.</param>
 public sealed record ListVacanciesRequest(
     [property: DefaultValue(ListVacanciesRequest.DefaultLimit)] int Limit = ListVacanciesRequest.DefaultLimit,
-    string? Source = null)
+    string? Source = null,
+    string? Search = null)
 {
     public const int DefaultLimit = 20;
     public const int MaxLimit = 100;
+    public const int MinSearchLength = 2;
+    public const int MaxSearchLength = 100;
 }

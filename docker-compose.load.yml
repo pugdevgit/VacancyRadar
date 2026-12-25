@@ -2,6 +2,8 @@
 # where Matcher would score them and Notifier would send them.
 # Start and create the tables: docker compose -f docker-compose.load.yml run --rm flyway
 # Fill:   dotnet run --project tools/VacancyRadar.LoadData -c Release -- 1000000
+# Test:   docker compose -f docker-compose.load.yml up -d --build api
+#         docker compose -f docker-compose.load.yml run --rm k6
 # Delete: docker compose -f docker-compose.load.yml down -v
 name: vacancyradar-load
 
@@ -14,6 +16,9 @@ services:
     restart: "no"
     # PostgreSQL shares the parts of a large query between processes; the 64 MB of Docker are not enough for that.
     shm_size: 1g
+    # Fixed limits, like a small server: numbers of different days can be compared, and k6 takes nothing from the others.
+    cpus: 4
+    mem_limit: 4g
     environment:
       POSTGRES_DB: vacancyradar
       POSTGRES_USER: vacancyradar
@@ -30,6 +35,34 @@ services:
       FLYWAY_URL: jdbc:postgresql://postgres:5432/vacancyradar
       FLYWAY_USER: vacancyradar
       FLYWAY_PASSWORD: load
+
+  api:
+    extends:
+      file: docker-compose.yml
+      service: api
+    restart: "no"
+    cpus: 2
+    mem_limit: 512m
+    environment:
+      ConnectionStrings__VacancyRadar: Host=postgres;Database=vacancyradar;Username=vacancyradar;Password=load
+      Tenant__Mode: Single
+      Tenant__Email: load@example.com
+      # All requests come from one address, and here the limit would be measured instead of the Api.
+      RateLimit__Burst: 1000000
+      RateLimit__PerSecond: 1000000
+    ports: !override
+      - "127.0.0.1:5081:8080"
+
+  k6:
+    image: grafana/k6:2.4.0
+    # Started only by name.
+    profiles: [k6]
+    command: run --quiet /load/vacancies.js
+    depends_on:
+      - api
+    volumes:
+      - ./load:/load:ro
+    cpus: 2
 
 volumes:
   postgres-data:

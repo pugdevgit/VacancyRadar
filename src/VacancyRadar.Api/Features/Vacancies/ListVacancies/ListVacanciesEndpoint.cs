@@ -6,8 +6,8 @@ using VacancyRadar.Infrastructure.Persistence;
 namespace VacancyRadar.Api.Features.Vacancies.ListVacancies;
 
 /// <summary>
-/// <c>GET /vacancies</c>: the newest vacancies, optionally from one source (TZ §8, stage 1).
-/// Full-text search and keyset pagination come in stage 5.
+/// <c>GET /vacancies</c>: the newest vacancies, optionally from one source or with some words (TZ §8).
+/// Full-text search and keyset pagination come after the first measurement (stage 5).
 /// </summary>
 public sealed class ListVacanciesEndpoint(VacancyRadarDbContext db)
     : Endpoint<ListVacanciesRequest, ListVacanciesResponse>
@@ -20,7 +20,8 @@ public sealed class ListVacanciesEndpoint(VacancyRadarDbContext db)
         {
             s.Summary = "Newest vacancies";
             s.Description =
-                $"Returns the newest vacancies first, optionally from one source: {string.Join(", ", VacancySources.All)}.";
+                $"Returns the newest vacancies first, optionally from one source: {string.Join(", ", VacancySources.All)}. " +
+                "With several words in the search all of them must occur in the title or the description.";
         });
     }
 
@@ -30,6 +31,14 @@ public sealed class ListVacanciesEndpoint(VacancyRadarDbContext db)
         if (req.Source is not null)
         {
             vacancies = vacancies.Where(v => v.Source == req.Source);
+        }
+
+        // Simple and slow on purpose: every text is read. The measurement shows what an index changes.
+        foreach (var word in req.Search?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) ?? [])
+        {
+            var pattern = $"%{EscapeWildcards(word)}%";
+            vacancies = vacancies.Where(v =>
+                EF.Functions.ILike(v.Title, pattern, @"\") || EF.Functions.ILike(v.Description, pattern, @"\"));
         }
 
         // The projection reads only the listed columns; the id makes the order stable for equal dates.
@@ -43,4 +52,8 @@ public sealed class ListVacanciesEndpoint(VacancyRadarDbContext db)
 
         return new ListVacanciesResponse(items);
     }
+
+    /// <summary>In a search "100%" means a percent sign, not "anything".</summary>
+    private static string EscapeWildcards(string word) =>
+        word.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
 }
