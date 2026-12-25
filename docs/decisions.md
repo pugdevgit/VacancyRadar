@@ -50,6 +50,8 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 | D42 | [Keycloak with its settings in the repository](#d42-keycloak-with-its-settings-in-the-repository) | 2026-12-23 |
 | D43 | [The Api checks tokens itself, the login can be off](#d43-the-api-checks-tokens-itself-the-login-can-be-off) | 2026-12-23 |
 | D44 | [The Telegram chat belongs to one user](#d44-the-telegram-chat-belongs-to-one-user) | 2026-12-23 |
+| D45 | [Separate data is checked by a test of all addresses](#d45-separate-data-is-checked-by-a-test-of-all-addresses) | 2026-12-25 |
+| D46 | [A limit of requests for every user](#d46-a-limit-of-requests-for-every-user) | 2026-12-25 |
 
 ## D01. .NET 10 LTS with central build settings
 - **Decision.** .NET 10 (LTS), SDK pinned in `global.json` with `rollForward: latestPatch`. Nullable reference types, latest analyzers and `TreatWarningsAsErrors` for every project in [Directory.Build.props](../Directory.Build.props). Package versions in one place with Central Package Management ([Directory.Packages.props](../Directory.Packages.props)).
@@ -305,3 +307,15 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 - **Why.** With several users one common chat would show the vacancies of one person to another. One setting closes this now, and with chats in the database only `CanReach` and the number of the chat would change.
 - **The marks.** An email to a user without Telegram closes both marks, but only of this user: the vacancies of the owner may still wait for Telegram at that moment.
 - **Limits.** Only one user has Telegram.
+
+## D45. Separate data is checked by a test of all addresses
+- **Decision.** Every query names the user itself (`WHERE tenant_id = ...`), and [SeparateDataTests.cs](../tests/VacancyRadar.Tests/Api/SeparateDataTests.cs) checks that none forgets it. It reads the answers of all addresses for one user, lets another one save a filter and an application, and reads them again: nothing may change. The addresses come from the running Api, so a new endpoint is checked without changing the test. A new address that writes makes the test fail until it is added, because a test cannot guess what to send.
+- **Alternatives.** A global query filter of EF Core (adds the condition to every LINQ query by itself, but not to our `INSERT` statements in SQL, and Matcher and Notifier, which work for all users, would have to turn it off); Row-Level Security in PostgreSQL (the strongest, the database itself refuses the rows of others, but it needs separate database roles and passes the user to every connection).
+- **Why.** Only four endpoints read or change the data of a user, so the condition is easy to see. The likely mistake is a new endpoint without it, and exactly this is what the test finds.
+- **Limits.** A mistake is found by a test, not stopped by the program. With more tables or more developers Row-Level Security would be the next step.
+
+## D46. A limit of requests for every user
+- **Decision.** The limiter built into ASP.NET Core gives every user a bucket of tokens ([RateLimitServiceCollectionExtensions.cs](../src/VacancyRadar.Api/RateLimiting/RateLimitServiceCollectionExtensions.cs)): 100 requests at once, then 10 per second, both in the settings (`RateLimit`). More is refused at once with 429 and `Retry-After`. `/health` has no limit, otherwise a busy Api would look broken.
+- **Alternatives.** A common counter in Redis (one limit for all copies of the Api, but one more server for a single copy); a limit in front of the Api, in nginx or a Kubernetes Ingress (the request does not reach the program, but usually only the address is known there, not the user); a fixed number per minute (simpler, but around the change of the minute twice as many pass); a queue instead of a refusal (takes memory exactly when there are too many requests).
+- **Whose limit.** By user, not by address: a whole office may share one address. Only a token with a confirmed email counts as a user, otherwise somebody could register the address of another person and use up their limit. All others are counted by address, so trying tokens is limited too. That is why the limiter stands after the check of the token and before the access rules.
+- **Limits.** The counters are in memory: a restart clears them, and two copies of the Api would allow twice as much. Behind a proxy all requests without a token have the address of the proxy, in Docker already the address of its network, so strangers share one limit; users do not notice it. It does not protect from an attack from many addresses. The OpenAPI description does not mention 429.

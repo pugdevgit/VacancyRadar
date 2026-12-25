@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
@@ -25,11 +26,20 @@ internal sealed partial class ApiFactory(string connectionString, string environ
     /// <summary>The address of a login server. With it the Api has several users and every request needs a token.</summary>
     public Uri? Login { get; init; }
 
+    /// <summary>How many requests one user may send at once, then one per second; the real limits when not set.</summary>
+    public int? Burst { get; init; }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(environment);
         builder.UseSetting($"ConnectionStrings:{PersistenceServiceCollectionExtensions.ConnectionStringName}", connectionString);
         builder.UseSetting("Tenant:Email", TenantEmail);
+        if (Burst is not null)
+        {
+            builder.UseSetting("RateLimit:Burst", Burst.Value.ToString(CultureInfo.InvariantCulture));
+            builder.UseSetting("RateLimit:PerSecond", "1");
+        }
+
         if (Login is not null)
         {
             builder.UseSetting("Tenant:Mode", "Multi");

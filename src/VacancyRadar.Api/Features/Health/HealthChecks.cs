@@ -19,7 +19,8 @@ public static class HealthChecks
 
     public static IEndpointRouteBuilder MapVacancyRadarHealthChecks(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapHealthChecks(Path);
+        // A probe must not fail because there are many requests.
+        endpoints.MapHealthChecks(Path).DisableRateLimiting();
         return endpoints;
     }
 }

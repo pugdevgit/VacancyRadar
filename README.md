@@ -172,6 +172,7 @@ The project follows KISS: something is added when it is needed. This is what was
 | All services share one database | Separate databases would need copies of the same vacancies, too much for four small services of one author | – |
 | Only one Notifier may run at a time | One is enough for a few emails a day; two could send the same email | – |
 | No login by default; the ports are open only to this computer | The first steps stay simple; `TENANT_MODE=Multi` turns the login on | – |
+| Every copy of the Api would count requests by itself | There is one copy; a common counter needs one more server, for example Redis | stage 6 |
 | RabbitMQ keeps the default user `guest` | Its ports are open only to this computer, and there is nothing to set before the first start | stage 6 |
 | The list of vacancies has a limit but no pages and no search | They are worth adding when there is enough data to measure them | stage 5 |
 | A vacancy published on both sites comes twice | Titles are too similar to compare: equal ones may belong to different vacancies | – |
@@ -188,4 +189,4 @@ The project follows KISS: something is added when it is needed. This is what was
 
 - [docs/decisions.md](docs/decisions.md): technical decisions, their alternatives and reasons
 - [TZ.md](TZ.md): the specification
-- [PLAN.md](PLAN.md): stages, progress and a log with what went wrong. Next: login, a load test with a million vacancies, Kubernetes
+- [PLAN.md](PLAN.md): stages, progress and a log with what went wrong. Next: a load test with a million vacancies, Kubernetes

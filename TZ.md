@@ -221,7 +221,7 @@ Read endpoints query `DbContext` directly with a projection to the response (no 
 - HTML from feeds is converted to plain text with AngleSharp (an HTML parser): no HTML is stored, so there is nothing to execute. Regular expressions are not used for this.
 - SQL is parameterized only.
 - XML is parsed with DTD processing prohibited.
-- Rate limiting in Api.
+- Rate limiting in Api: every user may send 100 requests at once and then 10 per second (`RateLimit`, a token bucket). More is answered with 429 and `Retry-After`. Requests without a token of a user with a confirmed email are counted by address. `/health` has no limit.
 - Without a login the Api is available only on `localhost`.
 - With the login (OIDC, Keycloak) a user sees only their own data. The user is taken only from the token, never from the request.
 
@@ -258,6 +258,7 @@ Read endpoints query `DbContext` directly with a projection to the response (no 
 - Emails: the real SMTP code sends to Mailpit in Testcontainers, the same image as in Docker Compose.
 - Messages: the real code talks to RabbitMQ in Testcontainers, the same image as in Docker Compose; the tests also restart the server, delete a queue and stop a consumer in the middle of a message. The whole way from a scored vacancy to an email in Mailpit is tested with the real Notifier, and the way from a collected vacancy to the message for Notifier with the real Matcher, also when it is stopped in the middle of the work. One more test runs Collector, Matcher and Notifier together, with fictional feeds and a local server instead of Telegram: every suitable vacancy must come exactly once by email and once in Telegram.
 - Login: Keycloak in Testcontainers, the same image as in Docker Compose, with the settings from the repository; the test goes through the login page like a browser.
+- Separate data: two users with a login save their data, and every address of the running Api must give the second one the same answers as before. The addresses are read from the program, so a new endpoint is checked without changing the test. One more test runs the services for two users with different filters: each gets only the vacancies of their own filter.
 - Test feeds in the repository are fictional. Copies of real feeds are kept only locally, in a folder listed in `.gitignore`.
 
 ## 11. Out of scope
