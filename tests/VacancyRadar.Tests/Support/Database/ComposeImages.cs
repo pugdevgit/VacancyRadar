@@ -10,6 +10,8 @@ internal static partial class ComposeImages
 {
     private static readonly Lazy<IReadOnlyList<string>> Images = new(ReadImages);
 
+    public static IReadOnlyList<string> All => Images.Value;
+
     public static string Postgres => Find("postgres:");
 
     public static string Flyway => Find("flyway/flyway:");

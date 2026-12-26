@@ -1,0 +1,11 @@
+# A cluster of one node in Docker: k3d cluster create --config deploy/k8s/local/k3d.yaml
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: vacancyradar
+image: rancher/k3s:v1.36.8-k3s1
+servers: 1
+ports:
+  # Bound to localhost only: the Api has no login.
+  - port: 127.0.0.1:5090:80
+    nodeFilters: [loadbalancer]

@@ -90,15 +90,17 @@ public sealed class RateLimitTests(PostgresFixture database) : IAsyncLifetime
     }
 
     /// <summary>Otherwise Docker or Kubernetes would restart a healthy Api because it is busy.</summary>
-    [Fact]
-    public async Task Health_check_has_no_limit()
+    [Theory]
+    [InlineData("/health")]
+    [InlineData("/health/live")]
+    public async Task Health_check_has_no_limit(string path)
     {
         var client = _api.CreateClient();
         await UseUpAsync(client);
 
         for (var i = 0; i < 2 * Burst; i++)
         {
-            Assert.Equal(HttpStatusCode.OK, await GetStatusAsync(client, "/health"));
+            Assert.Equal(HttpStatusCode.OK, await GetStatusAsync(client, path));
         }
     }
 

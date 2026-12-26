@@ -78,6 +78,15 @@ RSS ──► Collector ──► PostgreSQL
 - The Api checks a token itself with the public keys of Keycloak (`Microsoft.AspNetCore.Authentication.JwtBearer`): the signature, the issuer, the audience and the time.
 - There are two test users, `owner` with the email from `TENANT_EMAIL` and `tester`. Their password is in `.env`. Nobody can register.
 
+### Kubernetes (stage 6)
+- The same images run in Kubernetes: k3d on the own computer, k3s on the server. Docker Compose stays for development and for a start without Kubernetes.
+- Plain manifests with Kustomize, which is part of `kubectl`: `deploy/k8s/base` has what is the same everywhere, an overlay (`local`, later `server`) has the differences: secrets, addresses, image tags.
+- PostgreSQL and RabbitMQ run in the cluster, one copy each, with a volume. There is no copy of the data on another machine, so the server needs backups.
+- Migrations: an init container with Flyway runs before a program that uses the database, so a program never starts with an old schema. Flyway takes a lock, so several at once do no harm. During an update the old version works until the new one is ready, so a migration must not break it.
+- Two probes for the Api: `/health/live` without the database (if it fails, the container is restarted) and `/health` with it (if it fails, the Api gets no requests).
+- Containers run without root, without extra rights and with a read-only file system; the namespace enforces the level `restricted` of the Pod Security Standards.
+- The versions of the images are the same as in `docker-compose.yml`; a test compares them.
+
 ### Repository structure
 ```
 src/
@@ -92,7 +101,7 @@ tools/VacancyRadar.LoadData/    fictional vacancies for load tests, stage 5
 db/migrations/                  Flyway SQL migrations
 keycloak/                       settings of the login server, stage 4
 src/*/Dockerfile                one per service; built from the repository root
-deploy/k8s/                     stage 6
+deploy/k8s/                     Kubernetes manifests, stage 6
 .github/workflows/
 docker-compose.yml
 docker-compose.load.yml         database, Api and k6 for load tests, stage 5
@@ -206,7 +215,8 @@ The words for the search are in the column `vacancies.search_vector`, which Post
 | `GET /vacancies` | `search` in the title and the description (PostgreSQL full-text search): all words must occur, only whole words are found, the newest vacancies come first | 5 |
 | `GET /vacancies` | pages: the answer has `next`, and `after` with this value gives the vacancies after it (keyset pagination, no page numbers) | 5 |
 | `GET /vacancies/{id}` | a single vacancy | 1 |
-| `GET /health` | health check | 1 |
+| `GET /health` | health check with the database | 1 |
+| `GET /health/live` | only shows that the process answers | 6 |
 | `GET /filters`, `PUT /filters` | user filters | 2 |
 | `GET /applications`, `PUT /applications/{vacancyId}` | applications of the user, filter by status | 2 |
 
@@ -214,10 +224,10 @@ FastEndpoints is used; request validation uses FluentValidation, which FastEndpo
 The list returns short items without the description; `GET /vacancies/{id}` returns the full vacancy.
 `PUT /filters` replaces the whole filter and answers 204; `GET /filters` answers 404 until a filter is saved. Invalid filters are answered with 400 before the database is reached: points are whole numbers above zero, a word may occur only once regardless of case, and the threshold is not above the sum of the keyword points, because no vacancy could reach it.
 `PUT /applications/{vacancyId}` creates the application or replaces its status and note, and answers 204; repeating the same request changes nothing. There is no `POST`, because the address is known in advance: one application per vacancy. An unknown vacancy is answered with 404. Any status may follow any other, so a mistake can be corrected. `GET /applications` returns the applications with the title, company and link of the vacancy, the last changed first.
-The Api has two modes, `Tenant:Mode`. `Single` (the default) has no login and serves one user, whose email is set in `Tenant:Email` (user secrets, never the repository). In `Multi` every endpoint except `/health` needs a token from Keycloak: without one the answer is 401, without a confirmed email in it 403. The user is found by the email in the token, so in both modes the same email means the same data, and is created on the first request. Endpoints get the user only through `ICurrentTenant` and do not know the mode.
+The Api has two modes, `Tenant:Mode`. `Single` (the default) has no login and serves one user, whose email is set in `Tenant:Email` (user secrets, never the repository). In `Multi` every endpoint except `/health` and `/health/live` needs a token from Keycloak: without one the answer is 401, without a confirmed email in it 403. The user is found by the email in the token, so in both modes the same email means the same data, and is created on the first request. Endpoints get the user only through `ICurrentTenant` and do not know the mode.
 Read endpoints query `DbContext` directly with a projection to the response (no repository): reading has no rules to protect. The list of vacancies with its search is written in SQL and run with Dapper. Writes go through ports in Core.
-`GET /health` uses the built-in ASP.NET Core health checks with a database check: 200 when PostgreSQL is reachable, 503 when it is not.
-`FastEndpoints.OpenApi` (based on `Microsoft.AspNetCore.OpenApi`) generates the OpenAPI description at `/openapi/v1.json`; Swagger UI at `/swagger` shows it. Only the UI package is taken from Swashbuckle (`Swashbuckle.AspNetCore.SwaggerUI`), not its generator. Both the description and the UI are enabled only in Development. In the mode `Multi` the button "Authorize" opens the login page of Keycloak. `/health` is not described: it is a probe for Docker and Kubernetes, not part of the API for clients.
+`GET /health` uses the built-in ASP.NET Core health checks with a database check: 200 when PostgreSQL is reachable, 503 when it is not. `GET /health/live` does not ask the database: a restart of the Api would not repair PostgreSQL.
+`FastEndpoints.OpenApi` (based on `Microsoft.AspNetCore.OpenApi`) generates the OpenAPI description at `/openapi/v1.json`; Swagger UI at `/swagger` shows it. Only the UI package is taken from Swashbuckle (`Swashbuckle.AspNetCore.SwaggerUI`), not its generator. Both the description and the UI are enabled only in Development. In the mode `Multi` the button "Authorize" opens the login page of Keycloak. The health checks are not described: they are probes for Docker and Kubernetes, not part of the API for clients.
 
 ## 9. Non-functional requirements
 
@@ -226,7 +236,7 @@ Read endpoints query `DbContext` directly with a projection to the response (no 
 - HTML from feeds is converted to plain text with AngleSharp (an HTML parser): no HTML is stored, so there is nothing to execute. Regular expressions are not used for this.
 - SQL is parameterized only.
 - XML is parsed with DTD processing prohibited.
-- Rate limiting in Api: every user may send 100 requests at once and then 10 per second (`RateLimit`, a token bucket). More is answered with 429 and `Retry-After`. Requests without a token of a user with a confirmed email are counted by address. `/health` has no limit.
+- Rate limiting in Api: every user may send 100 requests at once and then 10 per second (`RateLimit`, a token bucket). More is answered with 429 and `Retry-After`. Requests without a token of a user with a confirmed email are counted by address. The health checks have no limit.
 - Without a login the Api is available only on `localhost`.
 - With the login (OIDC, Keycloak) a user sees only their own data. The user is taken only from the token, never from the request.
 

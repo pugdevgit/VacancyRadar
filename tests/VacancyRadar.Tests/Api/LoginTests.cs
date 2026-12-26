@@ -58,7 +58,7 @@ public sealed class LoginTests(PostgresFixture database) : IAsyncLifetime
             }
         }
 
-        Assert.Equal(["GET /health"], open);
+        Assert.Equal(["GET /health", "GET /health/live"], open.Order());
         Assert.True(addresses.Length >= 7);
     }
 

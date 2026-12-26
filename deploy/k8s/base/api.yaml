@@ -1,0 +1,150 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  # Every copy would count the requests of a user by itself (README, intentional simplifications).
+  replicas: 1
+  strategy:
+    rollingUpdate:
+      # The old copy goes only when the new one is ready.
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: api
+  template:
+    metadata:
+      labels:
+        app: api
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        # The user "app" of the .NET images.
+        runAsUser: 1654
+        runAsGroup: 1654
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Applies new migrations and exits; the Api starts only after that. If a migration fails, the old copy keeps working.
+        - name: migrate
+          image: flyway/flyway:13.15.0-alpine
+          args: [migrate]
+          env:
+            - name: FLYWAY_URL
+              value: jdbc:postgresql://postgres:5432/vacancyradar
+            - name: FLYWAY_USER
+              value: vacancyradar
+            - name: FLYWAY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: vacancyradar
+                  key: POSTGRES_PASSWORD
+            - name: FLYWAY_LOCATIONS
+              value: filesystem:/flyway/migrations
+            # Everything starts at the same time, so PostgreSQL may not be ready yet.
+            - name: FLYWAY_CONNECT_RETRIES
+              value: "60"
+            - name: FLYWAY_CONNECT_RETRIES_INTERVAL
+              value: "2"
+            # Fail on a wrongly named file instead of silently skipping it.
+            - name: FLYWAY_VALIDATE_MIGRATION_NAMING
+              value: "true"
+            # `clean` drops the whole schema; never allow it.
+            - name: FLYWAY_CLEAN_DISABLED
+              value: "true"
+            - name: REDGATE_DISABLE_TELEMETRY
+              value: "true"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: migrations
+              mountPath: /flyway/migrations
+            - name: temporary
+              mountPath: /tmp
+      containers:
+        - name: api
+          image: vacancyradar-api
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: vacancyradar
+                  key: POSTGRES_PASSWORD
+            # Kubernetes puts the password in; the variable must be defined above.
+            - name: ConnectionStrings__VacancyRadar
+              value: Host=postgres;Database=vacancyradar;Username=vacancyradar;Password=$(POSTGRES_PASSWORD)
+            # No login yet, everything belongs to this email.
+            - name: Tenant__Mode
+              value: Single
+            - name: Tenant__Email
+              valueFrom:
+                secretKeyRef:
+                  name: vacancyradar
+                  key: TENANT_EMAIL
+          ports:
+            - name: http
+              containerPort: 8080
+          lifecycle:
+            preStop:
+              # Requests still come for a moment after the decision to stop this copy, so it keeps answering them.
+              sleep:
+                seconds: 5
+          # Without the database: a restart would not repair PostgreSQL.
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+          # With the database: while it is off, no requests come here.
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            # No limit of processors: it would slow the Api down even when nobody else needs them.
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: temporary
+              mountPath: /tmp
+      volumes:
+        - name: migrations
+          configMap:
+            name: migrations
+        - name: temporary
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+spec:
+  selector:
+    app: api
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

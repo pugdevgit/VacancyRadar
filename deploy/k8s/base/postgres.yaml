@@ -1,0 +1,98 @@
+# One copy with a volume. A StatefulSet, not a Deployment: during an update the old pod stops before the new one starts,
+# so two servers never write to the same files.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        # The user "postgres" of the image.
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: postgres:18.7
+          env:
+            - name: POSTGRES_DB
+              value: vacancyradar
+            - name: POSTGRES_USER
+              value: vacancyradar
+            # Read only when the volume is empty. Later the password is changed with ALTER USER.
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: vacancyradar
+                  key: POSTGRES_PASSWORD
+          ports:
+            - name: postgres
+              containerPort: 5432
+          # No liveness probe: after a crash PostgreSQL first repairs its files, and a restart in the middle would only
+          # begin that again. If the process ends, Kubernetes starts it anyway.
+          readinessProbe:
+            exec:
+              # By network: while the image creates the database, the server listens only on the local socket.
+              command: [pg_isready, --host=127.0.0.1, --username=vacancyradar, --dbname=vacancyradar]
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            # PostgreSQL 18+ images expect the volume at /var/lib/postgresql, not /var/lib/postgresql/data.
+            - name: data
+              mountPath: /var/lib/postgresql
+            - name: temporary
+              mountPath: /var/run/postgresql
+              subPath: run
+            - name: temporary
+              mountPath: /tmp
+              subPath: tmp
+      volumes:
+        - name: temporary
+          emptyDir: {}
+  volumeClaimTemplates:
+    # Stays when the StatefulSet is deleted.
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 5Gi
+---
+# The address "postgres" inside the cluster. Nothing outside can reach it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  clusterIP: None
+  selector:
+    app: postgres
+  ports:
+    - name: postgres
+      port: 5432

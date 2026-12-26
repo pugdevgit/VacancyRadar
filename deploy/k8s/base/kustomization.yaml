@@ -1,0 +1,11 @@
+# What is the same everywhere. Not applied directly: the secret "vacancyradar" and the way in from outside are in the overlays.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: vacancyradar
+
+resources:
+  - namespace.yaml
+  - ../../../db
+  - postgres.yaml
+  - api.yaml

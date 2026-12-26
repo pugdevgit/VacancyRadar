@@ -1,0 +1,20 @@
+# The migrations for Kubernetes (deploy/k8s/base). A test checks that no file is missing in the list.
+# The name of the ConfigMap ends with a hash of the files, so a new migration also starts new copies of the programs.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+configMapGenerator:
+  - name: migrations
+    files:
+      - migrations/V1__create_vacancies.sql
+      - migrations/V2__create_tenants_and_filters.sql
+      - migrations/V3__create_matches.sql
+      - migrations/V4__create_applications.sql
+      - migrations/V5__store_full_score_in_matches.sql
+      - migrations/V6__allow_dou_source.sql
+      - migrations/V7__create_last_collection.sql
+      - migrations/V8__add_telegram_mark_to_matches.sql
+      - migrations/V9__create_outbox.sql
+      - migrations/V10__create_keycloak_schema.sql
+      - migrations/V11__add_index_for_newest_vacancies.sql
+      - migrations/V12__add_full_text_search.sql

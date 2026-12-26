@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: vacancyradar
+  labels:
+    # Kubernetes refuses a pod that wants to be root or to have extra rights.
+    pod-security.kubernetes.io/enforce: restricted

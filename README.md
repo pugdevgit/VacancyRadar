@@ -191,6 +191,24 @@ The most important results, at 20 requests per second:
 What was changed and why, the limit and the price: [docs/performance.md](docs/performance.md).
 `docker compose -f docker-compose.load.yml down -v` deletes everything.
 
+### Kubernetes
+
+The same images run in Kubernetes. So far PostgreSQL, the migrations and the Api are there; the other services follow.
+You need `kubectl`, which comes with Docker Desktop, and [k3d](https://k3d.io), which starts a small cluster in Docker.
+
+Copy `deploy/k8s/local/.env.example` to `deploy/k8s/local/.env`, set both values, then:
+
+```
+docker compose build api
+k3d cluster create --config deploy/k8s/local/k3d.yaml
+k3d image import vacancyradar-api:latest --cluster vacancyradar
+kubectl apply -k deploy/k8s/local
+kubectl -n vacancyradar get pods
+```
+
+The Api is at http://localhost:5090/vacancies, with a database of its own, empty at first.
+`k3d cluster delete vacancyradar` deletes everything, also the data.
+
 ## Intentional simplifications
 
 The project follows KISS: something is added when it is needed. This is what was left out on purpose.
@@ -201,6 +219,7 @@ The project follows KISS: something is added when it is needed. This is what was
 | Only one Notifier may run at a time | One is enough for a few emails a day; two could send the same email | – |
 | No login by default; the ports are open only to this computer | The first steps stay simple; `TENANT_MODE=Multi` turns the login on | – |
 | Every copy of the Api would count requests by itself | There is one copy; a common counter needs one more server, for example Redis | stage 6 |
+| In Kubernetes there is one PostgreSQL with one volume | Copies on several machines need several machines; the server will need backups | stage 6 |
 | RabbitMQ keeps the default user `guest` | Its ports are open only to this computer, and there is nothing to set before the first start | stage 6 |
 | The search finds whole words as they are written, without word forms | PostgreSQL has no Ukrainian dictionary, and the texts are in three languages | – |
 | A vacancy published on both sites comes twice | Titles are too similar to compare: equal ones may belong to different vacancies | – |
