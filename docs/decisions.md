@@ -55,6 +55,7 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 | D47 | [A million fictional vacancies in a database of their own](#d47-a-million-fictional-vacancies-in-a-database-of-their-own) | 2026-12-25 |
 | D48 | [k6 with a fixed number of requests per second](#d48-k6-with-a-fixed-number-of-requests-per-second) | 2026-12-26 |
 | D49 | [One index for the list and pages without numbers](#d49-one-index-for-the-list-and-pages-without-numbers) | 2026-12-26 |
+| D50 | [Full-text search in two steps](#d50-full-text-search-in-two-steps) | 2026-12-26 |
 
 ## D01. .NET 10 LTS with central build settings
 - **Decision.** .NET 10 (LTS), SDK pinned in `global.json` with `rollForward: latestPatch`. Nullable reference types, latest analyzers and `TreatWarningsAsErrors` for every project in [Directory.Build.props](../Directory.Build.props). Package versions in one place with Central Package Management ([Directory.Packages.props](../Directory.Packages.props)).
@@ -345,3 +346,12 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 - **How `next` is known.** The Api reads one vacancy more than asked. Counting all of them would read the whole table again.
 - **No index for each site.** It was planned, tried and not added: PostgreSQL did not use it. The numbers are in [performance.md](performance.md).
 - **Limits.** There is no way to jump to page 500 and no total number of pages. If one site has very few of the newest vacancies, its list reads more rows of the common index; then the second index is worth another try.
+
+## D50. Full-text search in two steps
+- **Decision.** PostgreSQL keeps the words of every vacancy in the generated column `search_vector` with a GIN index ([V12](../db/migrations/V12__add_full_text_search.sql)). [ListVacanciesEndpoint.cs](../src/VacancyRadar.Api/Features/Vacancies/ListVacancies/ListVacanciesEndpoint.cs) is written in SQL with Dapper. It searches the 2000 newest vacancies first and uses the index of words only if they do not fill the page.
+- **Alternatives for the search.** `pg_trgm` (finds parts of words as before, but `Java` is found in `JavaScript`, and its index is usually larger); Elasticsearch (word forms and ranking, but one more server and a copy of the data that must be kept up to date).
+- **Alternatives for the column.** An index on the expression without a column (saves 2 GB, but common words are checked row by row, and every text would be split into words again each time); a column filled by Collector (the logic is in C#, but it can be forgotten in another place that saves vacancies).
+- **Why the text is prepared.** The parser of PostgreSQL makes the same word of `C#`, `C++` and `C`, and takes `Docker/Kubernetes` for one word, a path. The function `search_words` turns `C#` into `csharp`, `C++` into `cplusplus`, `.NET` into `dotnet` and all other signs into spaces. The search goes through the same function, so both sides always agree.
+- **Why two steps.** With one simple query a rare word took 1 second and a missing one more than 15, although the index was there: PostgreSQL does not know how rare a rare word is. The numbers are in [performance.md](performance.md). The two steps do not depend on its estimates.
+- **Why Dapper.** The query needs `MATERIALIZED` and a setting of the planner, and here SQL is easier to read and to try in psql than LINQ. Only fixed parts of SQL are put together; everything the user sends is a parameter.
+- **Limits.** Word forms are not found (`досвід` does not find `досвіду`), and neither are parts of words, unlike with `ILIKE`. `company.net` counts as `.NET`. Signs inside a word separate it: `Node.js` is found where both `node` and `js` occur, not only side by side. After a change of `search_words` the column must be made again by a new migration. A word that is common in old vacancies and rare in the newest 2000 takes longer, because all of them are sorted.

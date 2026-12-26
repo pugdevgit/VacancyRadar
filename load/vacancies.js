@@ -12,7 +12,7 @@ const pause = 12; // Requests of one scenario must not slow down the next one.
 
 const common = ['.NET', 'PostgreSQL', 'Docker', 'Azure', 'React'];
 // Names of companies: each is in about 150 texts of a million.
-const rare = ['Arbelcor', 'Dexfingal', 'Kosluminer', 'Novostpri', 'Rossoltek', 'Vinzenar', 'Belcordex', 'Merlumkos'];
+const rare = ['Arbelcor', 'Dexfingal', 'Koslumtek', 'Novostpri', 'Rossoltek', 'Vinzenar', 'Belcordex', 'Merlumkos'];
 
 // The number of the request chooses the parameters, so every run asks for the same.
 const paths = {

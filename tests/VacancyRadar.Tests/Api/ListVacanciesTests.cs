@@ -100,17 +100,23 @@ public sealed class ListVacanciesTests(PostgresFixture database) : IAsyncLifetim
     [InlineData("postgresql", "title", "text")] // case does not matter, both fields are searched
     [InlineData("docker  POSTGRESQL", "text")] // all words, in any order
     [InlineData("досвід", "ukrainian")]
-    [InlineData("100%", "percent")] // not "anything after 100"
-    [InlineData("c_sharp", "underscore")]
-    [InlineData(@"a\b", "slash")]
+    [InlineData("java", "java")] // not JavaScript
+    [InlineData("c#", "sharp", "path")]
+    [InlineData("C++", "plus")]
+    [InlineData("C SQL", "c")] // not C# or C++
+    [InlineData(".net", "path", "asp")] // also in ASP.NET, but not .NETWORK
+    [InlineData("kubernetes", "path")] // a slash separates words
     [InlineData("nothing")]
+    [InlineData("++")] // there is no word to search for
+    [InlineData("java & !docker | '(", "java")] // signs are not commands
     public async Task Search_finds_vacancies_with_all_words(string search, params string[] expected)
     {
         await SeedTextsAsync(
             ("title", "PostgreSQL Developer", "Text"), ("text", "Developer", "We use PostgreSQL and Docker"),
-            ("ukrainian", "Розробник", "Досвід від 3 років"), ("percent", "Developer", "100% remote"),
-            ("more", "Developer", "1000 people"), ("underscore", "Developer", "c_sharp"), ("other", "Developer", "c-sharp, Docker"),
-            ("slash", "Developer", @"a\b"));
+            ("ukrainian", "Розробник", "Досвід від 3 років"), ("other", "Developer", "Docker"),
+            ("java", "Java Developer", "Docker"), ("script", "Developer", "JavaScript"), ("sharp", "Developer (C#)", "Text"),
+            ("path", "Developer", "C#/.NET8, Docker/Kubernetes"), ("plus", "Developer", "C++"), ("c", "Developer", "C, SQL"),
+            ("asp", "Developer", "ASP.NET"), ("network", "Developer", ".NETWORK"));
 
         Assert.Equal(expected.Order(), (await SearchAsync(search)).Order());
     }
@@ -125,6 +131,19 @@ public sealed class ListVacanciesTests(PostgresFixture database) : IAsyncLifetim
             "/vacancies?search=fictional&source=djinni&limit=2", Ct);
 
         Assert.Equal(["Fictional .NET Developer 4", "Fictional .NET Developer 3"], response!.Items.Select(v => v.Title));
+    }
+
+    /// <summary>The newest vacancies are looked through first; the others are found with the index of words.</summary>
+    [Fact]
+    public async Task Search_finds_vacancies_that_are_not_among_the_newest()
+    {
+        await _api.SeedAsync(TestVacancies.Many(ListVacanciesEndpoint.NewestToTry + 3)
+            .Select((v, i) => i is 0 or 1 or 9 or 2001 ? v with { Description = "Prolog", Source = i == 1 ? VacancySources.Dou : v.Source } : v)
+            .ToArray());
+
+        var pages = await ReadPagesAsync("search=prolog&source=djinni&limit=2");
+
+        Assert.Equal(["2002", "10", "1"], pages.SelectMany(p => p).Select(v => v.Title.Split(' ')[^1]));
     }
 
     /// <summary>Equal dates are the hard case: only the id tells the vacancies apart.</summary>

@@ -194,7 +194,7 @@ The project follows KISS: something is added when it is needed. This is what was
 | No login by default; the ports are open only to this computer | The first steps stay simple; `TENANT_MODE=Multi` turns the login on | – |
 | Every copy of the Api would count requests by itself | There is one copy; a common counter needs one more server, for example Redis | stage 6 |
 | RabbitMQ keeps the default user `guest` | Its ports are open only to this computer, and there is nothing to set before the first start | stage 6 |
-| The list of vacancies has a limit but no pages and no search | They are worth adding when there is enough data to measure them | stage 5 |
+| The search finds whole words as they are written, without word forms | PostgreSQL has no Ukrainian dictionary, and the texts are in three languages | – |
 | A vacancy published on both sites comes twice | Titles are too similar to compare: equal ones may belong to different vacancies | – |
 | Later changes of a vacancy on the site are not picked up | The first version is enough to decide whether to open the link | – |
 | Words are compared as they are, without word forms; the title has no extra weight | Simple rules are easy to explain and to correct in the filter | – |
@@ -210,4 +210,4 @@ The project follows KISS: something is added when it is needed. This is what was
 - [docs/decisions.md](docs/decisions.md): technical decisions, their alternatives and reasons
 - [docs/performance.md](docs/performance.md): load tests with a million vacancies
 - [TZ.md](TZ.md): the specification
-- [PLAN.md](PLAN.md): stages, progress and a log with what went wrong. Next: a faster search, Kubernetes
+- [PLAN.md](PLAN.md): stages, progress and a log with what went wrong. Next: Kubernetes

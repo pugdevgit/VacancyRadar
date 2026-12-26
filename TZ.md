@@ -166,6 +166,7 @@ Deleting a user deletes their filter, scores and applications, but not vacancies
 An empty optional field of a filter means "any". An empty `notified_at` means the email has not been sent yet, an empty `telegram_notified_at` the same for Telegram. A vacancy sent by email while Telegram is off, or to a user without Telegram, gets both marks, so turning Telegram on does not send old vacancies.
 The schema changes only through Flyway migrations. EF Core does not create or alter tables.
 EF Core is used for regular operations, Dapper for search and reports.
+The words for the search are in the column `vacancies.search_vector`, which PostgreSQL fills itself; no program writes to it.
 
 ## 7. Vacancy scoring
 
@@ -202,7 +203,7 @@ EF Core is used for regular operations, Dapper for search and reports.
 | Method | Purpose | Stage |
 |---|---|---|
 | `GET /vacancies` | newest vacancies, filter by source, `limit` up to 100 | 1 |
-| `GET /vacancies` | `search` in the title and the description, all words must occur; first with `ILIKE` for the "before" measurement, then full-text search | 5 |
+| `GET /vacancies` | `search` in the title and the description (PostgreSQL full-text search): all words must occur, only whole words are found, the newest vacancies come first | 5 |
 | `GET /vacancies` | pages: the answer has `next`, and `after` with this value gives the vacancies after it (keyset pagination, no page numbers) | 5 |
 | `GET /vacancies/{id}` | a single vacancy | 1 |
 | `GET /health` | health check | 1 |
@@ -214,7 +215,7 @@ The list returns short items without the description; `GET /vacancies/{id}` retu
 `PUT /filters` replaces the whole filter and answers 204; `GET /filters` answers 404 until a filter is saved. Invalid filters are answered with 400 before the database is reached: points are whole numbers above zero, a word may occur only once regardless of case, and the threshold is not above the sum of the keyword points, because no vacancy could reach it.
 `PUT /applications/{vacancyId}` creates the application or replaces its status and note, and answers 204; repeating the same request changes nothing. There is no `POST`, because the address is known in advance: one application per vacancy. An unknown vacancy is answered with 404. Any status may follow any other, so a mistake can be corrected. `GET /applications` returns the applications with the title, company and link of the vacancy, the last changed first.
 The Api has two modes, `Tenant:Mode`. `Single` (the default) has no login and serves one user, whose email is set in `Tenant:Email` (user secrets, never the repository). In `Multi` every endpoint except `/health` needs a token from Keycloak: without one the answer is 401, without a confirmed email in it 403. The user is found by the email in the token, so in both modes the same email means the same data, and is created on the first request. Endpoints get the user only through `ICurrentTenant` and do not know the mode.
-Read endpoints query `DbContext` directly with a projection to the response (no repository): reading has no rules to protect. Writes go through ports in Core.
+Read endpoints query `DbContext` directly with a projection to the response (no repository): reading has no rules to protect. The list of vacancies with its search is written in SQL and run with Dapper. Writes go through ports in Core.
 `GET /health` uses the built-in ASP.NET Core health checks with a database check: 200 when PostgreSQL is reachable, 503 when it is not.
 `FastEndpoints.OpenApi` (based on `Microsoft.AspNetCore.OpenApi`) generates the OpenAPI description at `/openapi/v1.json`; Swagger UI at `/swagger` shows it. Only the UI package is taken from Swashbuckle (`Swashbuckle.AspNetCore.SwaggerUI`), not its generator. Both the description and the UI are enabled only in Development. In the mode `Multi` the button "Authorize" opens the login page of Keycloak. `/health` is not described: it is a probe for Docker and Kubernetes, not part of the API for clients.
 

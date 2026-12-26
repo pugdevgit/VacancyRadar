@@ -74,3 +74,34 @@ What this shows:
 - The index keeps the vacancies in the order of the list. PostgreSQL takes 20 from its end and stops, so the size of the table no longer matters.
 - An index does not save `OFFSET`: the skipped half a million rows are still read one by one, here even slower than before. Only a condition on the place where the last page ended goes there at once.
 - An index `(source, published_at, id)` was tried too. With two sites PostgreSQL did not use it for the list of one site: it takes the common index and skips the vacancies of the other site, about 20 of them. So there is no such index: it would take 39 MB and slow down every `INSERT`.
+
+## After: full-text search
+2026-12-26. The words of every vacancy are prepared when it is saved and are kept in a column with a GIN index ([V12](../db/migrations/V12__add_full_text_search.sql)); the search has two steps ([D50](decisions.md#d50-full-text-search-in-two-steps)).
+
+| Scenario | 20 per second, before | 20 per second, after | More requests, after |
+|---|---|---|---|
+| common | 0% answered | 100%, median 2 ms, 95% within 3 ms | 1000 per second: 100%, median 1 ms, 95% within 2 ms |
+| rare | 0% answered | 100%, median 13 ms, 95% within 15 ms | 200 per second: 100%, median 13 ms, 95% within 16 ms |
+
+The list without a search did not become slower with Dapper: 1000 per second, 100%, median 1 ms.
+
+One query alone in the database. "One step" is the simple query with the same column and index:
+
+| Search | `ILIKE` | One step | What PostgreSQL chose | Two steps |
+|---|---|---|---|---|
+| `.NET`, in about 94% of the texts | not measured | 0.2 ms | the index of dates | not measured |
+| `Prolog`, 6% | not measured | 2 ms | the index of dates | 2 ms |
+| `Arbelcor`, 149 texts | 14.1 s | 1.0 s | the index of dates, 144 786 rows thrown away | 11 ms and 0.2 ms |
+| a word that is in no text | not measured | more than 15 s | the index of dates, all rows thrown away | 11 ms and 0.02 ms |
+| `досвід experience`, both common, never together | not measured | more than 15 s | the index of dates, all rows thrown away | about 50 ms for the whole request |
+
+What this shows:
+- An index alone was not enough. PostgreSQL remembers how often only the most common words occur. For all others it takes 0.5% of the table, here 5000 texts instead of 149, and then it seems cheaper to go through the dates until 20 are found. More detailed statistics (`SET STATISTICS 1000`) did not change this.
+- So the Api does not leave the choice to it. First it looks through the 2000 newest vacancies: a word that is in more than about 1% of the texts is found there. If that is not enough, it takes all vacancies with the words from the GIN index and sorts them.
+- In the second step PostgreSQL still preferred to read the whole table for `досвід experience`: 8.2 s against 41 ms with the index. It counts a comparison with a list of words as almost free, although every list has to be unpacked. Reading the whole table is therefore forbidden for this one query (`SET LOCAL enable_seqscan = off`).
+
+The price:
+- The database grew from 2.1 GB to 4.6 GB: the column takes about 2 GB, the index 274 MB.
+- Saving one vacancy takes about 0.6 ms more. For some dozens a day it does not matter; the migration of the million took 13 minutes, and the table is locked meanwhile.
+
+One of the eight words in the scenario "rare" was in no text, so it was replaced. In the measurement "before" this was not visible, because no search got an answer at all.
