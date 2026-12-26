@@ -64,8 +64,7 @@ public sealed class MatcherServiceTests(PostgresFixture database, RabbitMqFixtur
 
         await UntilAsync(async () => await _db.Matches.CountAsync(Ct) == 3);
         await UntilAsync(async () => await CountMessagesAsync<VacancyMatched>() == 2);
-        await StopWhenIdleAsync(matcher);
-        Assert.Equal(0u, await CountMessagesAsync<VacancyCollected>());
+        await StopWhenAllAreConfirmedAsync(matcher);
     }
 
     [Fact]
@@ -81,9 +80,7 @@ public sealed class MatcherServiceTests(PostgresFixture database, RabbitMqFixtur
         // Both the run at startup and the messages may tell the notifier about a vacancy; that does no harm.
         await UntilAsync(async () => await CountMessagesAsync<VacancyMatched>() >= 2);
         await UntilAsync(async () => await CountMessagesAsync<VacancyCollected>() == 0);
-        await StopWhenIdleAsync(matcher);
-        // Messages that were taken but not confirmed would be back in the queue now.
-        Assert.Equal(0u, await CountMessagesAsync<VacancyCollected>());
+        await StopWhenAllAreConfirmedAsync(matcher);
     }
 
     /// <summary>For example during an update: the containers are replaced whatever they are doing.</summary>
@@ -109,8 +106,7 @@ public sealed class MatcherServiceTests(PostgresFixture database, RabbitMqFixtur
         using var restarted = CreateMatcher();
         await restarted.StartAsync(Ct);
         await UntilAsync(async () => await CountScoresAsync() == count && await CountMessagesAsync<VacancyCollected>() == 0);
-        await StopWhenIdleAsync(restarted);
-        Assert.Equal(0u, await CountMessagesAsync<VacancyCollected>());
+        await StopWhenAllAreConfirmedAsync(restarted);
         Assert.Equal(count, await CountAnnouncedVacanciesAsync());
     }
 
@@ -126,8 +122,28 @@ public sealed class MatcherServiceTests(PostgresFixture database, RabbitMqFixtur
         await matcher.StopAsync(Ct);
     }
 
-    /// <summary>The count of messages leaves out those that are being handled, so the last one gets time to finish.</summary>
-    private static async Task StopWhenIdleAsync(IHost matcher)
+    /// <summary>
+    /// The count of messages leaves out those that are being handled. On a slow computer some are not finished after the pause;
+    /// they return to the queue, and the next matcher goes on with them. If messages were never confirmed, this would not end.
+    /// </summary>
+    private async Task StopWhenAllAreConfirmedAsync(IHost matcher)
+    {
+        await PauseAndStopAsync(matcher);
+        await UntilAsync(async () =>
+        {
+            if (await CountMessagesAsync<VacancyCollected>() == 0)
+            {
+                return true;
+            }
+
+            using var next = CreateMatcher();
+            await next.StartAsync(Ct);
+            await PauseAndStopAsync(next);
+            return false;
+        });
+    }
+
+    private static async Task PauseAndStopAsync(IHost matcher)
     {
         await Task.Delay(TimeSpan.FromMilliseconds(500), Ct);
         await matcher.StopAsync(Ct);

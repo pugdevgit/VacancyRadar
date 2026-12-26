@@ -172,7 +172,7 @@ docker compose -f docker-compose.load.yml run --rm flyway
 dotnet run --project tools/VacancyRadar.LoadData -c Release -- 1000000
 ```
 
-It takes about two minutes and 2 GB. The program refuses a database that already has data.
+It takes about 15 minutes and 5 GB, because the words for the search are prepared for every text. The program refuses a database that already has data.
 Then k6 sends requests to an Api next to this database and prints a table:
 
 ```
@@ -180,7 +180,15 @@ docker compose -f docker-compose.load.yml up -d --build api
 docker compose -f docker-compose.load.yml run --rm k6
 ```
 
-The results and what they mean: [docs/performance.md](docs/performance.md).
+The most important results, at 20 requests per second:
+
+| Request | Before | After |
+|---|---|---|
+| the newest vacancies | 1% answered within 10 seconds | all answered, median 1 ms |
+| search for a common word | none answered | all answered, median 2 ms |
+| search for a rare word | none answered | all answered, median 14 ms |
+
+What was changed and why, the limit and the price: [docs/performance.md](docs/performance.md).
 `docker compose -f docker-compose.load.yml down -v` deletes everything.
 
 ## Intentional simplifications
