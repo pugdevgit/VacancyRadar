@@ -1,4 +1,5 @@
-# What is the same everywhere. Not applied directly: the secret "vacancyradar" and the way in from outside are in the overlays.
+# What is the same everywhere. Not applied directly: the secrets "vacancyradar" and "notifier" and the way in from outside
+# are in the overlays.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
@@ -8,4 +9,18 @@ resources:
   - namespace.yaml
   - ../../../db
   - postgres.yaml
+  - rabbitmq.yaml
   - api.yaml
+  - collector.yaml
+  - matcher.yaml
+  - notifier.yaml
+
+patches:
+  - path: common.yaml
+    target:
+      kind: Deployment
+      name: api|collector|matcher|notifier
+  - path: queue.yaml
+    target:
+      kind: Deployment
+      name: collector|matcher|notifier

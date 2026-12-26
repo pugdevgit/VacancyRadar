@@ -1,0 +1,110 @@
+# One copy with a volume. A StatefulSet, because its pod always has the same name, rabbitmq-0:
+# RabbitMQ stores data under a name made of the host name, with a new one it would start empty.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: rabbitmq
+spec:
+  serviceName: rabbitmq
+  replicas: 1
+  selector:
+    matchLabels:
+      app: rabbitmq
+  template:
+    metadata:
+      labels:
+        app: rabbitmq
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        # The user "rabbitmq" of the image.
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        # RabbitMQ does not start when others may read its file .erlang.cookie, so the rights are not changed at every start.
+        fsGroupChangePolicy: OnRootMismatch
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: rabbitmq
+          image: rabbitmq:4.4.2-management
+          env:
+            # Both are read only when the volume is empty; then there is no user "guest".
+            # Later the password is changed with rabbitmqctl.
+            - name: RABBITMQ_DEFAULT_USER
+              value: vacancyradar
+            - name: RABBITMQ_DEFAULT_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: vacancyradar
+                  key: RABBITMQ_PASSWORD
+          ports:
+            - name: amqp
+              containerPort: 5672
+            - name: management
+              containerPort: 15672
+          # The port opens at the end of the start. No liveness probe, as in postgres.yaml.
+          readinessProbe:
+            tcpSocket:
+              port: amqp
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            # When 60% of it are used, RabbitMQ accepts no new messages until some are read.
+            limits:
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/rabbitmq
+            - name: plugins
+              mountPath: /etc/rabbitmq/enabled_plugins
+              subPath: enabled_plugins
+            - name: temporary
+              mountPath: /tmp
+      volumes:
+        - name: plugins
+          configMap:
+            name: rabbitmq-plugins
+        - name: temporary
+          emptyDir: {}
+  volumeClaimTemplates:
+    # Stays when the StatefulSet is deleted.
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 1Gi
+---
+# The same plugins as in docker-compose.yml: the last one adds the button "Move messages" to the management panel.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rabbitmq-plugins
+data:
+  enabled_plugins: |
+    [rabbitmq_management,rabbitmq_prometheus,rabbitmq_shovel_management].
+---
+# The address "rabbitmq" inside the cluster. The panel: kubectl -n vacancyradar port-forward rabbitmq-0 15673:15672
+apiVersion: v1
+kind: Service
+metadata:
+  name: rabbitmq
+spec:
+  clusterIP: None
+  selector:
+    app: rabbitmq
+  ports:
+    - name: amqp
+      port: 5672

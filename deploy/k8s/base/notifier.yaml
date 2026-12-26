@@ -1,0 +1,26 @@
+# Sends the emails and the Telegram messages. The rest comes from common.yaml and queue.yaml.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notifier
+spec:
+  # Only one: two could send the same email.
+  replicas: 1
+  strategy:
+    # For the same reason the old copy stops before the new one starts. Nothing is lost: the messages wait in the queue.
+    type: Recreate
+  selector:
+    matchLabels:
+      app: notifier
+  template:
+    metadata:
+      labels:
+        app: notifier
+    spec:
+      containers:
+        - name: app
+          image: vacancyradar-notifier
+          # The mail server and the Telegram bot: every place has its own.
+          envFrom:
+            - secretRef:
+                name: notifier

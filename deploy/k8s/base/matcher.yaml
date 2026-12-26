@@ -1,0 +1,18 @@
+# Scores new vacancies. Several copies would share the messages. The rest comes from common.yaml and queue.yaml.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: matcher
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: matcher
+  template:
+    metadata:
+      labels:
+        app: matcher
+    spec:
+      containers:
+        - name: app
+          image: vacancyradar-matcher

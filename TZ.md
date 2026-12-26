@@ -83,6 +83,10 @@ RSS ──► Collector ──► PostgreSQL
 - Plain manifests with Kustomize, which is part of `kubectl`: `deploy/k8s/base` has what is the same everywhere, an overlay (`local`, later `server`) has the differences: secrets, addresses, image tags.
 - PostgreSQL and RabbitMQ run in the cluster, one copy each, with a volume. There is no copy of the data on another machine, so the server needs backups.
 - Migrations: an init container with Flyway runs before a program that uses the database, so a program never starts with an old schema. Flyway takes a lock, so several at once do no harm. During an update the old version works until the new one is ready, so a migration must not break it.
+- What the four services share (the init container with Flyway, the connection string, the rights) is written once, in `common.yaml`, and Kustomize adds it to each of them.
+- RabbitMQ has its own user with a password from the secret, not `guest`.
+- Notifier: the old copy stops before the new one starts, because two at once could send the same email. The others may overlap.
+- On the own computer Collector is off by default (no copies). The cluster has its own database and does not know when Docker Compose read the sites, so both together would break the limit of 30 minutes (§5). Emails go to Mailpit in the cluster, Telegram is off there.
 - Two probes for the Api: `/health/live` without the database (if it fails, the container is restarted) and `/health` with it (if it fails, the Api gets no requests).
 - Containers run without root, without extra rights and with a read-only file system; the namespace enforces the level `restricted` of the Pod Security Standards.
 - The versions of the images are the same as in `docker-compose.yml`; a test compares them.

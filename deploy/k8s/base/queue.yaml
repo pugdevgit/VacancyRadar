@@ -1,0 +1,20 @@
+# Added like common.yaml, but only to the services that use RabbitMQ.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: any
+spec:
+  template:
+    spec:
+      containers:
+        - name: app
+          env:
+            - name: RabbitMq__Host
+              value: rabbitmq
+            - name: RabbitMq__UserName
+              value: vacancyradar
+            - name: RabbitMq__Password
+              valueFrom:
+                secretKeyRef:
+                  name: vacancyradar
+                  key: RABBITMQ_PASSWORD

@@ -1,0 +1,20 @@
+# Reads the sites every 30 minutes. The time of the last reading is in the database, so neither a restart nor two copies
+# during an update read them more often. The rest comes from common.yaml and queue.yaml.
+# No probes: nobody sends requests to this service, and when the process ends, Kubernetes starts it again anyway.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: collector
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: collector
+  template:
+    metadata:
+      labels:
+        app: collector
+    spec:
+      containers:
+        - name: app
+          image: vacancyradar-collector

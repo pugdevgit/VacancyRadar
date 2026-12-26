@@ -7,13 +7,33 @@ namespace: vacancyradar
 resources:
   - ../base
   - ingress.yaml
+  - mailpit.yaml
+
+# Off: this cluster does not know when Docker Compose read the sites, and both together would read them more often than
+# every 30 minutes. To turn it on, stop the other one first (README).
+replicas:
+  - name: collector
+    count: 0
 
 secretGenerator:
   # Copy .env.example to .env; Git ignores .env. The name of the secret ends with a hash, so a change restarts the programs.
   - name: vacancyradar
     envs: [.env]
+  # Not secret here. Telegram stays off.
+  - name: notifier
+    literals:
+      - Smtp__Host=mailpit
+      - Smtp__Port=1025
+      - Smtp__Security=None
+      - Smtp__From=vacancyradar@example.com
 
 images:
   # Built by `docker compose build` and copied into the cluster with `k3d image import`.
   - name: vacancyradar-api
+    newTag: latest
+  - name: vacancyradar-collector
+    newTag: latest
+  - name: vacancyradar-matcher
+    newTag: latest
+  - name: vacancyradar-notifier
     newTag: latest

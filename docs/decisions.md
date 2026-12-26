@@ -57,6 +57,7 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 | D49 | [One index for the list and pages without numbers](#d49-one-index-for-the-list-and-pages-without-numbers) | 2026-12-26 |
 | D50 | [Full-text search in two steps](#d50-full-text-search-in-two-steps) | 2026-12-26 |
 | D51 | [Kubernetes with Kustomize, migrations before every start](#d51-kubernetes-with-kustomize-migrations-before-every-start) | 2026-12-26 |
+| D52 | [The services in Kubernetes: one common part, different updates](#d52-the-services-in-kubernetes-one-common-part-different-updates) | 2026-12-27 |
 
 ## D01. .NET 10 LTS with central build settings
 - **Decision.** .NET 10 (LTS), SDK pinned in `global.json` with `rollForward: latestPatch`. Nullable reference types, latest analyzers and `TreatWarningsAsErrors` for every project in [Directory.Build.props](../Directory.Build.props). Package versions in one place with Central Package Management ([Directory.Packages.props](../Directory.Packages.props)).
@@ -365,3 +366,12 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 - **Alternatives for the database.** A managed database in the cloud (backups and updates are done by others, but it costs money every month); an operator such as CloudNativePG (copies and backups in the cluster, too much for one small database).
 - **What was tried.** Database off for 45 seconds: the Api answered 503, was not restarted and went on by itself. A broken migration: the old copy kept working. An update under load lost 2 of 400 requests, because the old copy stopped while requests were still being sent to it; with a pause of 5 seconds before the stop none of 1000 was lost.
 - **Limits.** One machine and one PostgreSQL: while it restarts, there are no answers. The password in the secret is read by PostgreSQL only when the volume is empty; later it must be changed in the database too.
+
+## D52. The services in Kubernetes: one common part, different updates
+- **Decision.** What Api, Collector, Matcher and Notifier share is in [common.yaml](../deploy/k8s/base/common.yaml): the init container with Flyway, the connection string, the user, the read-only file system, the limits. Kustomize adds it to each of them. Notifier is updated with `Recreate`, the others with a rolling update. RabbitMQ is a StatefulSet with its own user. On the own computer Collector has no copies.
+- **Alternatives for the common part.** Everything written out in each file (each can be read alone, but about 90 lines are repeated four times and would drift apart); only the Api runs the migrations (Matcher could start on an old schema and fail until they are done).
+- **Why different updates.** An update should not stop the Api, so its new copy starts first. Two Notifiers at once could send the same email, so there the old one stops first; meanwhile the messages wait in the queue.
+- **Why Collector is off.** The time of the last reading is in the database, and the cluster has its own. Together with Docker Compose the sites would be read more often than every 30 minutes (TZ §5).
+- **Why no probes for the three services without HTTP.** Nobody sends them requests, and a stopped process is started again anyway. A process that hangs would not be noticed; the check of the database every 30 minutes does not help there either. A probe would need an HTTP server or a file with a time in each service: not before it happens.
+- **What was tried.** A made-up vacancy went from the outbox through all services to an email. RabbitMQ was deleted while a message was waiting: it was back after 6 seconds with the message, the services connected again without a restart, and one email came. During an update of Notifier the new pod was created only after the old one had finished.
+- **Limits.** The password of RabbitMQ is read only when the volume is empty; later it is changed with `rabbitmqctl` as well.

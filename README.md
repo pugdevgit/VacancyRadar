@@ -193,20 +193,31 @@ What was changed and why, the limit and the price: [docs/performance.md](docs/pe
 
 ### Kubernetes
 
-The same images run in Kubernetes. So far PostgreSQL, the migrations and the Api are there; the other services follow.
+The same images run in Kubernetes: everything except the login server, which follows.
 You need `kubectl`, which comes with Docker Desktop, and [k3d](https://k3d.io), which starts a small cluster in Docker.
 
-Copy `deploy/k8s/local/.env.example` to `deploy/k8s/local/.env`, set both values, then:
+Copy `deploy/k8s/local/.env.example` to `deploy/k8s/local/.env`, set the values, then:
 
 ```
-docker compose build api
+docker compose build
 k3d cluster create --config deploy/k8s/local/k3d.yaml
-k3d image import vacancyradar-api:latest --cluster vacancyradar
+k3d image import vacancyradar-api:latest vacancyradar-collector:latest vacancyradar-matcher:latest vacancyradar-notifier:latest --cluster vacancyradar
 kubectl apply -k deploy/k8s/local
 kubectl -n vacancyradar get pods
 ```
 
 The Api is at http://localhost:5090/vacancies, with a database of its own, empty at first.
+Emails go to a Mailpit in the cluster: run `kubectl -n vacancyradar port-forward service/mailpit 8026:8025` and open http://localhost:8026.
+
+Collector is off here: the cluster does not know when Docker Compose read the sites, and both together would read them too often.
+To turn it on, stop the other one, wait until 30 minutes have passed since it last read the sites, and start this one:
+
+```
+docker compose stop collector
+kubectl -n vacancyradar scale deployment/collector --replicas=1
+```
+
+`kubectl apply` turns it off again. Before `docker compose start collector` wait 30 minutes in the same way.
 `k3d cluster delete vacancyradar` deletes everything, also the data.
 
 ## Intentional simplifications
@@ -219,8 +230,8 @@ The project follows KISS: something is added when it is needed. This is what was
 | Only one Notifier may run at a time | One is enough for a few emails a day; two could send the same email | – |
 | No login by default; the ports are open only to this computer | The first steps stay simple; `TENANT_MODE=Multi` turns the login on | – |
 | Every copy of the Api would count requests by itself | There is one copy; a common counter needs one more server, for example Redis | stage 6 |
-| In Kubernetes there is one PostgreSQL with one volume | Copies on several machines need several machines; the server will need backups | stage 6 |
-| RabbitMQ keeps the default user `guest` | Its ports are open only to this computer, and there is nothing to set before the first start | stage 6 |
+| In Kubernetes there is one PostgreSQL and one RabbitMQ, each with one volume | Copies on several machines need several machines; the server will need backups | stage 6 |
+| In Docker Compose RabbitMQ keeps the default user `guest` | Its ports are open only to this computer, and there is nothing to set before the first start; in Kubernetes it has its own user | – |
 | The search finds whole words as they are written, without word forms | PostgreSQL has no Ukrainian dictionary, and the texts are in three languages | – |
 | A vacancy published on both sites comes twice | Titles are too similar to compare: equal ones may belong to different vacancies | – |
 | Later changes of a vacancy on the site are not picked up | The first version is enough to decide whether to open the link | – |
