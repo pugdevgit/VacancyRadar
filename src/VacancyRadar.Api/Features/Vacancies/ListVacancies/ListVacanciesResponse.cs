@@ -1,9 +1,9 @@
 namespace VacancyRadar.Api.Features.Vacancies.ListVacancies;
 
-// The list is wrapped in an object, not returned as a bare array: a cursor for keyset pagination
-// can be added in stage 5 without breaking clients.
-/// <summary>The newest vacancies first.</summary>
-public sealed record ListVacanciesResponse(IReadOnlyList<VacancySummary> Items);
+/// <summary>One page of vacancies, the newest first.</summary>
+/// <param name="Items">The vacancies of this page.</param>
+/// <param name="Next">Send it as <c>after</c> to get the next page; null when there are no more vacancies.</param>
+public sealed record ListVacanciesResponse(IReadOnlyList<VacancySummary> Items, long? Next);
 
 /// <summary>A short list item without the description; <c>GET /vacancies/{id}</c> returns the full vacancy.</summary>
 /// <param name="Id">Identifier for <c>GET /vacancies/{id}</c>.</param>

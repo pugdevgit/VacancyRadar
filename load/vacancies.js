@@ -18,6 +18,8 @@ const rare = ['Arbelcor', 'Dexfingal', 'Kosluminer', 'Novostpri', 'Rossoltek', '
 const paths = {
   newest: () => '/vacancies',
   source: (i) => `/vacancies?source=${i % 2 ? 'djinni' : 'dou'}`,
+  // A page in the middle: the ids follow the dates, so there are about 500 000 newer vacancies.
+  deep: (i) => `/vacancies?after=${500000 + (i * 7919) % 1000}`,
   one: (i) => `/vacancies/${1 + (i * 7919) % vacancies}`,
   common: (i) => `/vacancies?search=${encodeURIComponent(common[i % common.length])}`,
   rare: (i) => `/vacancies?search=${rare[i % rare.length]}`,
@@ -60,6 +62,7 @@ function ask(name) {
 
 export const newest = () => ask('newest');
 export const source = () => ask('source');
+export const deep = () => ask('deep');
 export const one = () => ask('one');
 export const common_ = () => ask('common');
 export const rare_ = () => ask('rare');

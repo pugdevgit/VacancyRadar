@@ -54,6 +54,7 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 | D46 | [A limit of requests for every user](#d46-a-limit-of-requests-for-every-user) | 2026-12-25 |
 | D47 | [A million fictional vacancies in a database of their own](#d47-a-million-fictional-vacancies-in-a-database-of-their-own) | 2026-12-25 |
 | D48 | [k6 with a fixed number of requests per second](#d48-k6-with-a-fixed-number-of-requests-per-second) | 2026-12-26 |
+| D49 | [One index for the list and pages without numbers](#d49-one-index-for-the-list-and-pages-without-numbers) | 2026-12-26 |
 
 ## D01. .NET 10 LTS with central build settings
 - **Decision.** .NET 10 (LTS), SDK pinned in `global.json` with `rollForward: latestPatch`. Nullable reference types, latest analyzers and `TreatWarningsAsErrors` for every project in [Directory.Build.props](../Directory.Build.props). Package versions in one place with Central Package Management ([Directory.Packages.props](../Directory.Packages.props)).
@@ -336,3 +337,11 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 - **A simple search first.** `search` was added with `ILIKE` only to have a "before" for the same address. Without it there would be nothing to compare the index with. Deep pages are compared in SQL, not in the Api: a page number would become part of the Api and would have to be removed again.
 - **Why the limits.** Without them k6 would take processors from the Api, and the numbers would depend on what else the computer does. The limit of requests for each user is raised there, otherwise it would be measured instead of the Api.
 - **Limits.** Everything runs on one computer, so there is no network between the user and the Api. The numbers are good for a comparison, not as a promise for a server.
+
+## D49. One index for the list and pages without numbers
+- **Decision.** The index `(published_at, id)` keeps the vacancies in the order of the list. An answer of `GET /vacancies` has `next`, the id of its last vacancy, and `after` with this value gives the vacancies that follow it (keyset pagination).
+- **Alternatives.** Page numbers with `OFFSET` (familiar, any page can be opened at once, but all the pages before are read, and a new vacancy moves the list, so one is shown twice); a cursor with the date and the id in one unreadable text (saves reading the last vacancy by its key, but needs code to make and check it).
+- **Why the id too.** Several vacancies may have the same date. With the date alone some of them would be lost between two pages.
+- **How `next` is known.** The Api reads one vacancy more than asked. Counting all of them would read the whole table again.
+- **No index for each site.** It was planned, tried and not added: PostgreSQL did not use it. The numbers are in [performance.md](performance.md).
+- **Limits.** There is no way to jump to page 500 and no total number of pages. If one site has very few of the newest vacancies, its list reads more rows of the common index; then the second index is worth another try.

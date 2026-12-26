@@ -127,6 +127,59 @@ public sealed class ListVacanciesTests(PostgresFixture database) : IAsyncLifetim
         Assert.Equal(["Fictional .NET Developer 4", "Fictional .NET Developer 3"], response!.Items.Select(v => v.Title));
     }
 
+    /// <summary>Equal dates are the hard case: only the id tells the vacancies apart.</summary>
+    [Theory]
+    [InlineData(5, 2, 3)]
+    [InlineData(4, 2, 2)] // the last page is full
+    [InlineData(2, 2, 1)]
+    public async Task Pages_show_every_vacancy_once(int vacancies, int limit, int expectedPages)
+    {
+        await _api.SeedAsync(Enumerable.Range(1, vacancies).Select(i => TestVacancies.Create($"{i}")).ToArray());
+
+        var pages = await ReadPagesAsync($"limit={limit}");
+
+        Assert.Equal(expectedPages, pages.Count);
+        Assert.Equal(Enumerable.Range(1, vacancies).Reverse().Select(i => (long)i), pages.SelectMany(p => p).Select(v => v.Id));
+    }
+
+    /// <summary>The order is by date, not by id: a vacancy may be collected later than a newer one.</summary>
+    [Fact]
+    public async Task Pages_follow_the_dates()
+    {
+        int[] hours = [3, 6, 1, 5, 2, 4];
+        await _api.SeedAsync(hours.Select((h, i) => TestVacancies.Create($"{i + 1}", TestVacancies.BaseTime.AddHours(h))).ToArray());
+
+        var pages = await ReadPagesAsync("limit=2");
+
+        Assert.Equal([2, 4, 6, 1, 5, 3], pages.SelectMany(p => p).Select(v => v.Id));
+    }
+
+    [Fact]
+    public async Task New_vacancy_does_not_move_the_next_page()
+    {
+        await _api.SeedAsync(TestVacancies.Many(4));
+        var first = await GetAsync("limit=2");
+        await _api.SeedAsync(TestVacancies.Create("new", TestVacancies.BaseTime.AddDays(9)));
+
+        var second = await GetAsync($"limit=2&after={first.Next}");
+
+        Assert.Equal(["Fictional .NET Developer 2", "Fictional .NET Developer 1"], second.Items.Select(v => v.Title));
+    }
+
+    [Fact]
+    public async Task Pages_keep_the_source_and_the_search()
+    {
+        await _api.SeedAsync(
+            TestVacancies.Create("1") with { Title = "Wanted 1" },
+            TestVacancies.Create("2") with { Title = "Wanted 2", Source = VacancySources.Dou },
+            TestVacancies.Create("3"),
+            TestVacancies.Create("4") with { Title = "Wanted 4" });
+
+        var pages = await ReadPagesAsync("limit=1&source=djinni&search=wanted");
+
+        Assert.Equal(["Wanted 4", "Wanted 1"], pages.Select(p => Assert.Single(p).Title));
+    }
+
     [Theory]
     [InlineData("limit=0")]
     [InlineData("limit=101")]
@@ -134,11 +187,30 @@ public sealed class ListVacanciesTests(PostgresFixture database) : IAsyncLifetim
     [InlineData("source=unknown")]
     [InlineData("search=")]
     [InlineData("search=%20C%20")]
+    [InlineData("after=1")] // there is no such vacancy
+    [InlineData("after=abc")]
     public async Task Invalid_parameters_return_400_problem_details(string query)
     {
         var response = await _api.CreateClient().GetAsync($"/vacancies?{query}", Ct);
 
         AssertProblem(response, HttpStatusCode.BadRequest);
+    }
+
+    private async Task<ListVacanciesResponse> GetAsync(string query) =>
+        (await _api.CreateClient().GetFromJsonAsync<ListVacanciesResponse>($"/vacancies?{query}", Ct))!;
+
+    private async Task<List<IReadOnlyList<VacancySummary>>> ReadPagesAsync(string query)
+    {
+        var pages = new List<IReadOnlyList<VacancySummary>>();
+        for (var page = await GetAsync(query); ; page = await GetAsync($"{query}&after={page.Next}"))
+        {
+            pages.Add(page.Items);
+            Assert.True(pages.Count < 10, "The pages do not end.");
+            if (page.Next is null)
+            {
+                return pages;
+            }
+        }
     }
 
     /// <summary>The company carries the name of the vacancy, because it is not searched.</summary>

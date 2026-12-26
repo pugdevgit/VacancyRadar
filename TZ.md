@@ -202,7 +202,8 @@ EF Core is used for regular operations, Dapper for search and reports.
 | Method | Purpose | Stage |
 |---|---|---|
 | `GET /vacancies` | newest vacancies, filter by source, `limit` up to 100 | 1 |
-| `GET /vacancies` | `search` in the title and the description, all words must occur; first with `ILIKE` for the "before" measurement, then full-text search and keyset pagination | 5 |
+| `GET /vacancies` | `search` in the title and the description, all words must occur; first with `ILIKE` for the "before" measurement, then full-text search | 5 |
+| `GET /vacancies` | pages: the answer has `next`, and `after` with this value gives the vacancies after it (keyset pagination, no page numbers) | 5 |
 | `GET /vacancies/{id}` | a single vacancy | 1 |
 | `GET /health` | health check | 1 |
 | `GET /filters`, `PUT /filters` | user filters | 2 |
