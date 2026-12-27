@@ -1,0 +1,145 @@
+# The login server. The schema for its tables comes from a migration (migrate.yaml).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+spec:
+  replicas: 1
+  strategy:
+    # Two copies would not know about each other, and a new version changes the tables the old one still uses.
+    # During an update nobody can log in, but known tokens still work.
+    type: Recreate
+  selector:
+    matchLabels:
+      app: keycloak
+  template:
+    metadata:
+      labels:
+        app: keycloak
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        # The user "keycloak" of the image.
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: keycloak
+          image: quay.io/keycloak/keycloak:26.8.4
+          # The file with the realm is read only while there is no such realm in the database: later changes in it do nothing.
+          args: [start, --import-realm]
+          env:
+            - name: KC_DB
+              value: postgres
+            - name: KC_DB_URL
+              value: jdbc:postgresql://postgres:5432/vacancyradar
+            - name: KC_DB_SCHEMA
+              value: keycloak
+            - name: KC_DB_USERNAME
+              value: vacancyradar
+            - name: KC_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: vacancyradar
+                  key: POSTGRES_PASSWORD
+            # The address in the browser. It is also the name of the issuer in every token.
+            - name: KC_HOSTNAME
+              valueFrom:
+                configMapKeyRef:
+                  name: addresses
+                  key: LOGIN_URL
+            # The Api asks for the public keys at http://keycloak:8080, without leaving the cluster.
+            - name: KC_HOSTNAME_BACKCHANNEL_DYNAMIC
+              value: "true"
+            # Requests come through Traefik, which says who sent them. HTTPS, where there is any, ends there too.
+            - name: KC_PROXY_HEADERS
+              value: xforwarded
+            - name: KC_HTTP_ENABLED
+              value: "true"
+            # One server, so it does not look for others.
+            - name: KC_CACHE
+              value: local
+            - name: KC_HEALTH_ENABLED
+              value: "true"
+            # All passwords here are read only at the first start; later they are changed in Keycloak.
+            - name: KC_BOOTSTRAP_ADMIN_USERNAME
+              value: admin
+            - name: KC_BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: vacancyradar
+                  key: KEYCLOAK_ADMIN_PASSWORD
+            # The next three are used in the file with the realm.
+            - name: KEYCLOAK_USER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: vacancyradar
+                  key: KEYCLOAK_USER_PASSWORD
+            - name: TENANT_EMAIL
+              valueFrom:
+                secretKeyRef:
+                  name: vacancyradar
+                  key: TENANT_EMAIL
+            - name: API_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: addresses
+                  key: API_URL
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: management
+              containerPort: 9000
+          # The first start creates about 90 tables. Until this probe passes, the others wait.
+          startupProbe:
+            httpGet:
+              path: /health/started
+              port: management
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: management
+            periodSeconds: 10
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: management
+            periodSeconds: 5
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 640Mi
+            # Java takes a share of this limit.
+            limits:
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            # No read-only file system: at every start Keycloak adapts its own program files to the settings.
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: realm
+              mountPath: /opt/keycloak/data/import
+      volumes:
+        - name: realm
+          configMap:
+            name: realm
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+spec:
+  selector:
+    app: keycloak
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

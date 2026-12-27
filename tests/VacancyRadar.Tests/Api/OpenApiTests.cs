@@ -141,6 +141,18 @@ public sealed class OpenApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData("Production", "true", HttpStatusCode.OK)]
+    [InlineData("Development", "false", HttpStatusCode.NotFound)]
+    public async Task Setting_decides_whether_the_description_is_published(string environment, string enabled, HttpStatusCode expected)
+    {
+        await using var api = new ApiFactory(ApiFactory.UnreachableDatabase, environment);
+        var client = api.WithWebHostBuilder(builder => builder.UseSetting("Swagger:Enabled", enabled)).CreateClient();
+
+        Assert.Equal(expected, (await client.GetAsync(DocumentPath, Ct)).StatusCode);
+        Assert.Equal(expected, (await client.GetAsync("/swagger/index.html", Ct)).StatusCode);
+    }
+
     private Task<JsonElement> GetDocumentAsync() =>
         _development.CreateClient().GetFromJsonAsync<JsonElement>(DocumentPath, Ct);
 

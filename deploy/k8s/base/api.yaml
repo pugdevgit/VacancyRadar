@@ -1,4 +1,4 @@
-# The rest, for example the migrations, comes from common.yaml.
+# The rest comes from common.yaml and migrate.yaml.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -22,14 +22,24 @@ spec:
         - name: app
           image: vacancyradar-api
           env:
-            # No login yet, everything belongs to this email.
+            # Every request needs a token from Keycloak.
             - name: Tenant__Mode
-              value: Single
-            - name: Tenant__Email
+              value: Multi
+            - name: LOGIN_URL
               valueFrom:
-                secretKeyRef:
-                  name: vacancyradar
-                  key: TENANT_EMAIL
+                configMapKeyRef:
+                  name: addresses
+                  key: LOGIN_URL
+            - name: Login__Authority
+              value: $(LOGIN_URL)/realms/vacancyradar
+            - name: Login__MetadataAddress
+              value: http://keycloak:8080/realms/vacancyradar/.well-known/openid-configuration
+            # Only for the address above: this traffic stays inside the cluster.
+            - name: Login__RequireHttps
+              value: "false"
+            # The page for trying the Api, with the login.
+            - name: Swagger__Enabled
+              value: "true"
           ports:
             - name: http
               containerPort: 8080

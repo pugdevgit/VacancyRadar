@@ -37,6 +37,7 @@ public sealed partial class ManifestTests
         Assert.Contains(ComposeImages.Flyway, images);
         Assert.Contains(ComposeImages.RabbitMq, images);
         Assert.Contains(ComposeImages.Mailpit, images);
+        Assert.Contains(ComposeImages.Keycloak, images);
         Assert.Empty(images.Except(ComposeImages.All));
     }
 

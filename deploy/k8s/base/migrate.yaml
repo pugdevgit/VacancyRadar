@@ -1,0 +1,62 @@
+# Added like common.yaml to every program that uses the database.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: any
+spec:
+  template:
+    spec:
+      initContainers:
+        # Applies new migrations and exits; the program starts only after that. If a migration fails, it does not
+        # start, and an old copy that was not stopped yet keeps working.
+        # Several at once do no harm: Flyway takes a lock in the database.
+        - name: migrate
+          image: flyway/flyway:13.15.0-alpine
+          args: [migrate]
+          env:
+            - name: FLYWAY_URL
+              value: jdbc:postgresql://postgres:5432/vacancyradar
+            - name: FLYWAY_USER
+              value: vacancyradar
+            - name: FLYWAY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: vacancyradar
+                  key: POSTGRES_PASSWORD
+            - name: FLYWAY_LOCATIONS
+              value: filesystem:/flyway/migrations
+            # Everything starts at the same time, so PostgreSQL may not be ready yet.
+            - name: FLYWAY_CONNECT_RETRIES
+              value: "60"
+            - name: FLYWAY_CONNECT_RETRIES_INTERVAL
+              value: "2"
+            # Fail on a wrongly named file instead of silently skipping it.
+            - name: FLYWAY_VALIDATE_MIGRATION_NAMING
+              value: "true"
+            # `clean` drops the whole schema; never allow it.
+            - name: FLYWAY_CLEAN_DISABLED
+              value: "true"
+            - name: REDGATE_DISABLE_TELEMETRY
+              value: "true"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: migrations
+              mountPath: /flyway/migrations
+            - name: temporary
+              mountPath: /tmp
+      volumes:
+        - name: migrations
+          configMap:
+            name: migrations
+        - name: temporary
+          emptyDir: {}

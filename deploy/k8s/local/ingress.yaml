@@ -1,4 +1,4 @@
-# Traefik, which comes with k3s, passes the requests to the Api.
+# Traefik, which comes with k3s, passes the requests on: by the name in the address to Keycloak, everything else to the Api.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -12,5 +12,23 @@ spec:
             backend:
               service:
                 name: api
+                port:
+                  name: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: keycloak
+spec:
+  rules:
+    # Browsers send every name that ends with .localhost to this computer.
+    - host: keycloak.localhost
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: keycloak
                 port:
                   name: http

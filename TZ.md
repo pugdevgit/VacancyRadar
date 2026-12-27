@@ -73,7 +73,7 @@ RSS ──► Collector ──► PostgreSQL
 ### Login (from stage 4)
 - Keycloak runs in Docker at `http://localhost:8180`. It keeps users and passwords and shows the login page; VacancyRadar never sees a password, only a signed token.
 - It uses the same PostgreSQL, in the schema `keycloak`. A Flyway migration creates the schema; the tables in it belong to Keycloak, which creates and updates them itself.
-- The settings are in the repository, in `keycloak/vacancyradar-realm.json`, and are read at the first start. Later changes of the file do not reach an existing realm.
+- The settings are in the repository, in `keycloak/vacancyradar-realm.json`, and are read at the first start. Later changes of the file do not reach an existing realm. The address of the Api, where the login may return to, comes from the variable `API_URL`.
 - Programs in the browser log in with the authorization code flow and PKCE. The token is meant for the Api (`aud` is `vacancyradar-api`) and holds the email of the user. Passwords are not exchanged for tokens directly.
 - The Api checks a token itself with the public keys of Keycloak (`Microsoft.AspNetCore.Authentication.JwtBearer`): the signature, the issuer, the audience and the time.
 - There are two test users, `owner` with the email from `TENANT_EMAIL` and `tester`. Their password is in `.env`. Nobody can register.
@@ -83,12 +83,13 @@ RSS ──► Collector ──► PostgreSQL
 - Plain manifests with Kustomize, which is part of `kubectl`: `deploy/k8s/base` has what is the same everywhere, an overlay (`local`, later `server`) has the differences: secrets, addresses, image tags.
 - PostgreSQL and RabbitMQ run in the cluster, one copy each, with a volume. There is no copy of the data on another machine, so the server needs backups.
 - Migrations: an init container with Flyway runs before a program that uses the database, so a program never starts with an old schema. Flyway takes a lock, so several at once do no harm. During an update the old version works until the new one is ready, so a migration must not break it.
-- What the four services share (the init container with Flyway, the connection string, the rights) is written once, in `common.yaml`, and Kustomize adds it to each of them.
+- What the four services share (the connection string, the rights) is written once, in `common.yaml`, and the init container with Flyway in `migrate.yaml`; Kustomize adds them to each of them, the second one also to Keycloak.
+- The Api always asks for a login there, as on the server, and shows Swagger UI, so that the login can be tried in a browser. Keycloak has a name of its own next to the Api: `http://keycloak.localhost:5090` and `http://localhost:5090` on the own computer. The two addresses are set once for every place.
 - RabbitMQ has its own user with a password from the secret, not `guest`.
 - Notifier: the old copy stops before the new one starts, because two at once could send the same email. The others may overlap.
 - On the own computer Collector is off by default (no copies). The cluster has its own database and does not know when Docker Compose read the sites, so both together would break the limit of 30 minutes (§5). Emails go to Mailpit in the cluster, Telegram is off there.
 - Two probes for the Api: `/health/live` without the database (if it fails, the container is restarted) and `/health` with it (if it fails, the Api gets no requests).
-- Containers run without root, without extra rights and with a read-only file system; the namespace enforces the level `restricted` of the Pod Security Standards.
+- Containers run without root, without extra rights and with a read-only file system (except Keycloak, which writes files at every start); the namespace enforces the level `restricted` of the Pod Security Standards.
 - The versions of the images are the same as in `docker-compose.yml`; a test compares them.
 
 ### Repository structure
@@ -231,7 +232,7 @@ The list returns short items without the description; `GET /vacancies/{id}` retu
 The Api has two modes, `Tenant:Mode`. `Single` (the default) has no login and serves one user, whose email is set in `Tenant:Email` (user secrets, never the repository). In `Multi` every endpoint except `/health` and `/health/live` needs a token from Keycloak: without one the answer is 401, without a confirmed email in it 403. The user is found by the email in the token, so in both modes the same email means the same data, and is created on the first request. Endpoints get the user only through `ICurrentTenant` and do not know the mode.
 Read endpoints query `DbContext` directly with a projection to the response (no repository): reading has no rules to protect. The list of vacancies with its search is written in SQL and run with Dapper. Writes go through ports in Core.
 `GET /health` uses the built-in ASP.NET Core health checks with a database check: 200 when PostgreSQL is reachable, 503 when it is not. `GET /health/live` does not ask the database: a restart of the Api would not repair PostgreSQL.
-`FastEndpoints.OpenApi` (based on `Microsoft.AspNetCore.OpenApi`) generates the OpenAPI description at `/openapi/v1.json`; Swagger UI at `/swagger` shows it. Only the UI package is taken from Swashbuckle (`Swashbuckle.AspNetCore.SwaggerUI`), not its generator. Both the description and the UI are enabled only in Development. In the mode `Multi` the button "Authorize" opens the login page of Keycloak. The health checks are not described: they are probes for Docker and Kubernetes, not part of the API for clients.
+`FastEndpoints.OpenApi` (based on `Microsoft.AspNetCore.OpenApi`) generates the OpenAPI description at `/openapi/v1.json`; Swagger UI at `/swagger` shows it. Only the UI package is taken from Swashbuckle (`Swashbuckle.AspNetCore.SwaggerUI`), not its generator. Both the description and the UI are enabled in Development; elsewhere the setting `Swagger:Enabled` turns them on. Docker Compose leaves them off, Kubernetes turns them on: the code is public, so the description is no secret, and every request needs a token. In the mode `Multi` the button "Authorize" opens the login page of Keycloak. The health checks are not described: they are probes for Docker and Kubernetes, not part of the API for clients.
 
 ## 9. Non-functional requirements
 

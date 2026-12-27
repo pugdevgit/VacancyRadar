@@ -1,4 +1,4 @@
-# Sends the emails and the Telegram messages. The rest comes from common.yaml and queue.yaml.
+# Sends the emails and the Telegram messages. The rest comes from common.yaml, migrate.yaml and queue.yaml.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

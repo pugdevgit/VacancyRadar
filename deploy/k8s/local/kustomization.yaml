@@ -15,6 +15,13 @@ replicas:
   - name: collector
     count: 0
 
+configMapGenerator:
+  # As the browser sees them. The port is the one from k3d.yaml.
+  - name: addresses
+    literals:
+      - API_URL=http://localhost:5090
+      - LOGIN_URL=http://keycloak.localhost:5090
+
 secretGenerator:
   # Copy .env.example to .env; Git ignores .env. The name of the secret ends with a hash, so a change restarts the programs.
   - name: vacancyradar

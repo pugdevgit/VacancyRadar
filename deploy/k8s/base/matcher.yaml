@@ -1,4 +1,4 @@
-# Scores new vacancies. Several copies would share the messages. The rest comes from common.yaml and queue.yaml.
+# Scores new vacancies. Several copies would share the messages. The rest comes from common.yaml, migrate.yaml and queue.yaml.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

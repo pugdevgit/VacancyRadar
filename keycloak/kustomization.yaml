@@ -1,0 +1,8 @@
+# The settings of the login server for Kubernetes (deploy/k8s/base). Keycloak itself reads only the JSON file.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+configMapGenerator:
+  - name: realm
+    files:
+      - vacancyradar-realm.json

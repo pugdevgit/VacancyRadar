@@ -193,7 +193,7 @@ What was changed and why, the limit and the price: [docs/performance.md](docs/pe
 
 ### Kubernetes
 
-The same images run in Kubernetes: everything except the login server, which follows.
+The same images run in Kubernetes, with the login turned on.
 You need `kubectl`, which comes with Docker Desktop, and [k3d](https://k3d.io), which starts a small cluster in Docker.
 
 Copy `deploy/k8s/local/.env.example` to `deploy/k8s/local/.env`, set the values, then:
@@ -206,7 +206,12 @@ kubectl apply -k deploy/k8s/local
 kubectl -n vacancyradar get pods
 ```
 
-The Api is at http://localhost:5090/vacancies, with a database of its own, empty at first.
+Import only the images of this project: with a downloaded one, for example Keycloak, in the same command nothing is imported,
+although k3d reports success.
+
+The Api is at http://localhost:5090/swagger, with a database of its own, empty at first. Press **Authorize** and log in as `owner`
+or `tester` with the password `KEYCLOAK_USER_PASSWORD`; the field `client_secret` stays empty. Keycloak itself is at
+http://keycloak.localhost:5090, user `admin`.
 Emails go to a Mailpit in the cluster: run `kubectl -n vacancyradar port-forward service/mailpit 8026:8025` and open http://localhost:8026.
 
 Collector is off here: the cluster does not know when Docker Compose read the sites, and both together would read them too often.
@@ -228,7 +233,7 @@ The project follows KISS: something is added when it is needed. This is what was
 |---|---|---|
 | All services share one database | Separate databases would need copies of the same vacancies, too much for four small services of one author | – |
 | Only one Notifier may run at a time | One is enough for a few emails a day; two could send the same email | – |
-| No login by default; the ports are open only to this computer | The first steps stay simple; `TENANT_MODE=Multi` turns the login on | – |
+| No login by default in Docker Compose; the ports are open only to this computer | The first steps stay simple; `TENANT_MODE=Multi` turns the login on, in Kubernetes it is always on | – |
 | Every copy of the Api would count requests by itself | There is one copy; a common counter needs one more server, for example Redis | stage 6 |
 | In Kubernetes there is one PostgreSQL and one RabbitMQ, each with one volume | Copies on several machines need several machines; the server will need backups | stage 6 |
 | In Docker Compose RabbitMQ keeps the default user `guest` | Its ports are open only to this computer, and there is nothing to set before the first start; in Kubernetes it has its own user | – |

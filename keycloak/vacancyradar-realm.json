@@ -17,8 +17,8 @@
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
-      "redirectUris": ["http://localhost:5256/swagger/oauth2-redirect.html"],
-      "webOrigins": ["http://localhost:5256"],
+      "redirectUris": ["${API_URL:http://localhost:5256}/swagger/oauth2-redirect.html"],
+      "webOrigins": ["${API_URL:http://localhost:5256}"],
       "attributes": {
         "pkce.code.challenge.method": "S256"
       },
