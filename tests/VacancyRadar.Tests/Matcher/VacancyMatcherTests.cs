@@ -334,7 +334,7 @@ public sealed class VacancyMatcherTests(PostgresFixture database) : IAsyncLifeti
     private VacancyMatcher CreateMatcher(int maxAgeDays = 7) =>
         new(
             new FilterRepository(_db), new MatchRepository(_db), _publisher, new FixedMatchingOptions(maxAgeDays),
-            new FixedClock(), NullLogger<VacancyMatcher>.Instance);
+            new FixedClock(Now), NullLogger<VacancyMatcher>.Instance);
 
     private Task AddVacanciesAsync(params Vacancy[] vacancies) => new VacancyRepository(_db).AddNewAsync(vacancies, Ct);
 
@@ -382,9 +382,4 @@ public sealed class VacancyMatcherTests(PostgresFixture database) : IAsyncLifeti
 
     private sealed record MatchRow(
         long TenantId, int Score, bool Passed, string Reasons, string Requirements, DateTimeOffset ScoredAt);
-
-    private sealed class FixedClock : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
 }

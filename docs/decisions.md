@@ -59,6 +59,7 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 | D51 | [Kubernetes with Kustomize, migrations before every start](#d51-kubernetes-with-kustomize-migrations-before-every-start) | 2026-12-26 |
 | D52 | [The services in Kubernetes: one common part, different updates](#d52-the-services-in-kubernetes-one-common-part-different-updates) | 2026-12-27 |
 | D53 | [Login in Kubernetes: Keycloak under its own name, Swagger UI for trying it](#d53-login-in-kubernetes-keycloak-under-its-own-name-swagger-ui-for-trying-it) | 2026-12-27 |
+| D54 | [Old vacancies are deleted after a year](#d54-old-vacancies-are-deleted-after-a-year) | 2026-12-27 |
 
 ## D01. .NET 10 LTS with central build settings
 - **Decision.** .NET 10 (LTS), SDK pinned in `global.json` with `rollForward: latestPatch`. Nullable reference types, latest analyzers and `TreatWarningsAsErrors` for every project in [Directory.Build.props](../Directory.Build.props). Package versions in one place with Central Package Management ([Directory.Packages.props](../Directory.Packages.props)).
@@ -386,3 +387,10 @@ New decisions are added at the end; a changed decision gets a new entry that poi
 - **Exception.** Keycloak has no read-only file system: at every start it adapts its program files to the settings. An image of our own with this step done would avoid it and start faster, but it must be built for every version.
 - **What was tried.** The same steps as in a browser gave a token; the owner got their filter, the other user did not see it, a return to another address was refused. With Keycloak off a known token still worked. After a restart of PostgreSQL Keycloak answered again within a few seconds, without a restart.
 - **Limits.** While Keycloak is updated, about half a minute, nobody can log in. It needs about 500 MB of memory, more than all services of this project together. The Api does not know yet that it is behind a proxy: requests without a token are counted together, as if they came from one address, and with HTTPS the description would name the wrong address. Both are to be solved on the server.
+
+## D54. Old vacancies are deleted after a year
+- **Decision.** Collector deletes vacancies published more than 365 days ago, at startup and then once a day ([CleanupWorker.cs](../src/VacancyRadar.Collector/CleanupWorker.cs), [VacancyCleaner.cs](../src/VacancyRadar.Infrastructure/Persistence/VacancyCleaner.cs)). The number is a setting, `Collector:KeepVacanciesDays`; 0 keeps everything, less than 30 is refused. Vacancies with an application stay.
+- **Alternatives.** A CronJob in Kubernetes (Docker Compose would need another way); a table divided by months, where a whole month is dropped at once (for many millions of rows, not for a few thousand a year); a shorter time, three months.
+- **Why.** Not for the space: a vacancy takes about 12 KB, so a year is about 20 MB. An old vacancy is most likely closed and only gets in the way of a search, and with more sites the table must not grow forever. A year keeps enough history to compare salaries.
+- **How.** Parts of 1000, each a transaction of its own, so locks are short. A vacancy that somebody is using at that moment is left for the next day (`SKIP LOCKED`). Collector does not save vacancies older than the limit: otherwise a deleted one that the site still shows would come back with the next reading.
+- **Limits.** What is deleted cannot be brought back. If a site publishes a deleted vacancy again, it counts as new and may be sent again: it is open again. The scores have no index that starts with the vacancy, so with many users deleting would become slow.

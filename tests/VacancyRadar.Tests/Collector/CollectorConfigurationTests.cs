@@ -6,6 +6,7 @@ using VacancyRadar.Collector;
 using VacancyRadar.Core.Messaging;
 using VacancyRadar.Core.Vacancies;
 using VacancyRadar.Infrastructure.Messaging;
+using VacancyRadar.Infrastructure.Persistence;
 using VacancyRadar.Tests.Support;
 
 namespace VacancyRadar.Tests.Collector;
@@ -52,6 +53,33 @@ public class CollectorConfigurationTests
         Assert.Contains("Collector:OutboxInterval", error.Message);
     }
 
+    [Theory]
+    [InlineData(null, 365)] // the default
+    [InlineData("0", 0)] // keeps everything
+    [InlineData("30", 30)]
+    [InlineData("3650", 3650)]
+    public void Allowed_number_of_days_to_keep_vacancies_is_accepted(string? days, int expected)
+    {
+        using var provider = Build(interval: null, keepDays: days);
+
+        Assert.Equal(expected, provider.GetRequiredService<IOptions<CollectorOptions>>().Value.KeepVacanciesDays);
+    }
+
+    /// <summary>What is deleted by mistake cannot be brought back.</summary>
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("1")]
+    [InlineData("29")]
+    [InlineData("3651")]
+    public void Wrong_number_of_days_to_keep_vacancies_is_rejected(string days)
+    {
+        using var provider = Build(interval: null, keepDays: days);
+
+        var error = Assert.Throws<OptionsValidationException>(
+            () => provider.GetRequiredService<IOptions<CollectorOptions>>().Value);
+        Assert.Contains("Collector:KeepVacanciesDays", error.Message);
+    }
+
     [Fact]
     public async Task Everything_the_worker_needs_is_registered()
     {
@@ -62,10 +90,12 @@ public class CollectorConfigurationTests
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<VacancyCollector>());
         Assert.IsType<RabbitMqPublisher>(provider.GetRequiredService<IMessagePublisher>());
         Assert.NotEmpty(scope.ServiceProvider.GetServices<IVacancySource>());
+        Assert.IsType<VacancyCleaner>(scope.ServiceProvider.GetRequiredService<IVacancyCleaner>());
         Assert.IsType<Outbox>(scope.ServiceProvider.GetRequiredService<IOutbox>());
         var hosted = provider.GetServices<IHostedService>().ToArray();
         Assert.Contains(hosted, s => s is CollectorWorker);
         Assert.Contains(hosted, s => s is OutboxWorker);
+        Assert.Contains(hosted, s => s is CleanupWorker);
     }
 
     [Fact]
@@ -87,10 +117,11 @@ public class CollectorConfigurationTests
             .GetSection(CollectorOptions.SectionName).Get<CollectorOptions>() ?? new CollectorOptions();
 
         Assert.Equal(expected, options.RunOnStartup);
+        Assert.Equal(365, options.KeepVacanciesDays);
         Assert.True(options.Interval >= CollectorOptions.MinimumInterval);
     }
 
-    private static ServiceProvider Build(string? interval, string outboxInterval = "00:00:10")
+    private static ServiceProvider Build(string? interval, string outboxInterval = "00:00:10", string? keepDays = null)
     {
         var settings = new Dictionary<string, string?>
         {
@@ -102,6 +133,11 @@ public class CollectorConfigurationTests
         if (interval is not null)
         {
             settings["Collector:Interval"] = interval;
+        }
+
+        if (keepDays is not null)
+        {
+            settings["Collector:KeepVacanciesDays"] = keepDays;
         }
 
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();

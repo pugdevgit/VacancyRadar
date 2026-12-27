@@ -100,6 +100,7 @@ public class CollectorWorkerTests
         services.AddSingleton<IVacancySource>(source);
         services.AddSingleton<IVacancyRepository, NoOpRepository>();
         services.AddSingleton<ICollectionLimiter>(limiter ?? new FakeLimiter([null]));
+        services.AddSingleton(TimeProvider.System);
         services.AddScoped<VacancyCollector>();
         services.AddSingleton<IOutbox, NoOpOutbox>();
         return services.BuildServiceProvider();

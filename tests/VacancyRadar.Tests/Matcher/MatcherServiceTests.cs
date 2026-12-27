@@ -155,7 +155,7 @@ public sealed class MatcherServiceTests(PostgresFixture database, RabbitMqFixtur
         new VacancyCollector(
             [new FixedSource(vacancies)], new VacancyRepository(_db),
             new Outbox(_db, new RabbitMqPublisher(_connection, Options.Create(rabbit.Settings)), NullLogger<Outbox>.Instance),
-            NullLogger<VacancyCollector>.Instance).RunAsync(Ct);
+            Options.Create(new CollectorOptions()), TimeProvider.System, NullLogger<VacancyCollector>.Instance).RunAsync(Ct);
 
     /// <summary>With a connection of its own, because the collector is using the other one.</summary>
     private async Task<int> CountScoresAsync()

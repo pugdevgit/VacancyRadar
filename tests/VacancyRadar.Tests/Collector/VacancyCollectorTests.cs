@@ -1,13 +1,18 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using VacancyRadar.Collector;
 using VacancyRadar.Core.Messaging;
 using VacancyRadar.Core.Vacancies;
+using VacancyRadar.Tests.Support;
 
 namespace VacancyRadar.Tests.Collector;
 
 public class VacancyCollectorTests
 {
+    private static readonly DateTimeOffset Now = new(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
+
     private readonly FakeOutbox _outbox = new();
+    private readonly CollectorOptions _options = new();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -62,6 +67,26 @@ public class VacancyCollectorTests
         Assert.Equal(new CollectionSummary(Fetched: 0, Inserted: 0, FailedSources: 2), summary);
     }
 
+    /// <summary>Otherwise a vacancy that the cleanup has deleted would come back while the site still shows it.</summary>
+    [Theory]
+    [InlineData(365, new[] { "a:new", "a:exact" })]
+    [InlineData(0, new[] { "a:new", "a:exact", "a:old" })] // the cleanup is off
+    public async Task Vacancies_too_old_to_keep_are_not_saved(int keepDays, string[] expected)
+    {
+        _options.KeepVacanciesDays = keepDays;
+        var repository = new FakeRepository();
+        var source = new FakeSource(
+            "a",
+            Vacancy("a", "new"),
+            Vacancy("a", "exact") with { PublishedAt = Now.AddDays(-365) },
+            Vacancy("a", "old") with { PublishedAt = Now.AddDays(-365).AddSeconds(-1) });
+
+        var summary = await Create(repository, source).RunAsync(Ct);
+
+        Assert.Equal(expected, repository.Stored);
+        Assert.Equal(new CollectionSummary(Fetched: 3, Inserted: expected.Length, FailedSources: 0), summary);
+    }
+
     /// <summary>After, because the messages are saved with the vacancies of each source.</summary>
     [Fact]
     public async Task Messages_are_sent_once_after_all_sources()
@@ -95,11 +120,11 @@ public class VacancyCollectorTests
     }
 
     private VacancyCollector Create(FakeRepository repository, params IVacancySource[] sources) =>
-        new(sources, repository, _outbox, NullLogger<VacancyCollector>.Instance);
+        new(sources, repository, _outbox, Options.Create(_options), new FixedClock(Now), NullLogger<VacancyCollector>.Instance);
 
     private static Vacancy Vacancy(string source, string externalId) => new(
         source, externalId, new Uri($"https://example.test/{source}/{externalId}"), "Title",
-        null, null, null, "Text", new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero));
+        null, null, null, "Text", Now);
 
     private sealed class FakeOutbox : IOutbox
     {

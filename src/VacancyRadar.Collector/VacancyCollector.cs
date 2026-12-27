@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Microsoft.Extensions.Options;
 using VacancyRadar.Core.Messaging;
 using VacancyRadar.Core.Vacancies;
 
@@ -15,6 +16,8 @@ public sealed class VacancyCollector(
     IEnumerable<IVacancySource> sources,
     IVacancyRepository repository,
     IOutbox outbox,
+    IOptions<CollectorOptions> options,
+    TimeProvider clock,
     ILogger<VacancyCollector> logger)
 {
     public async Task<CollectionSummary> RunAsync(CancellationToken ct)
@@ -22,18 +25,22 @@ public sealed class VacancyCollector(
         var stopwatch = Stopwatch.StartNew();
         int fetched = 0, inserted = 0, failed = 0;
 
+        // CleanupWorker deletes older ones. If they were saved again, they would come and go every day.
+        var oldest = options.Value.OldestToKeep(clock.GetUtcNow());
+
         foreach (var source in sources)
         {
             try
             {
                 var vacancies = await source.FetchAsync(ct);
-                var added = await repository.AddNewAsync(vacancies, ct);
+                var recent = vacancies.Where(v => v.PublishedAt >= oldest).ToArray();
+                var added = await repository.AddNewAsync(recent, ct);
                 fetched += vacancies.Count;
                 inserted += added.Count;
 
                 logger.LogInformation(
-                    "Collected {Source}: {Fetched} fetched, {Inserted} new, {Existing} already stored",
-                    source.Name, vacancies.Count, added.Count, vacancies.Count - added.Count);
+                    "Collected {Source}: {Fetched} fetched, {Inserted} new, {Existing} already stored, {Old} too old",
+                    source.Name, vacancies.Count, added.Count, recent.Length - added.Count, vacancies.Count - recent.Length);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {

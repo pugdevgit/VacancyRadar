@@ -51,7 +51,7 @@ RSS ──► Collector ──► PostgreSQL
 
 | Service | Responsibility |
 |---|---|
-| Collector | reads feeds, parses them, drops duplicates, saves |
+| Collector | reads feeds, parses them, drops duplicates, saves, deletes old vacancies |
 | Matcher | scores a vacancy against filters |
 | Notifier | builds and sends the email and the Telegram message |
 | Api | search, filters, applications |
@@ -177,6 +177,7 @@ The same vacancy published on two sites is stored as two rows; cross-source dupl
 
 Vacancies are shared by everyone; filters, scores and applications belong to a user (`tenant_id`).
 Deleting a user deletes their filter, scores and applications, but not vacancies. A vacancy with an application cannot be deleted.
+Collector deletes vacancies published more than a year ago (`Collector:KeepVacanciesDays`, 365; 0 keeps everything) together with their scores, at startup and then once a day. A vacancy with an application of any user stays. Such old vacancies are not saved from a feed either, otherwise a deleted one would come back with the next reading. If the site publishes a deleted vacancy again with a new date, it counts as new.
 An empty optional field of a filter means "any". An empty `notified_at` means the email has not been sent yet, an empty `telegram_notified_at` the same for Telegram. A vacancy sent by email while Telegram is off, or to a user without Telegram, gets both marks, so turning Telegram on does not send old vacancies.
 The schema changes only through Flyway migrations. EF Core does not create or alter tables.
 EF Core is used for regular operations, Dapper for search and reports.
