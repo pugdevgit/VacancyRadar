@@ -10,7 +10,7 @@ resources:
   - mailpit.yaml
 
 # Off: this cluster does not know when Docker Compose read the sites, and both together would read them more often than
-# every 30 minutes. To turn it on, stop the other one first (README).
+# every 30 minutes. To turn it on, stop the other one first (docs/running.md).
 replicas:
   - name: collector
     count: 0
