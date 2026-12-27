@@ -38,7 +38,7 @@ Statuses: ⬜ not started · 🟨 in progress · ✅ done
 | N02 | OIDC login | login via Keycloak | 4 | ✅ | `keycloak` service in [docker-compose.yml](docker-compose.yml) with the realm in [vacancyradar-realm.json](keycloak/vacancyradar-realm.json): authorization code flow with PKCE, tokens only for the Api, [tested](tests/VacancyRadar.Tests/Login/RealmTests.cs) through the login page; the Api checks the tokens in [LoginServiceCollectionExtensions.cs](src/VacancyRadar.Api/Login/LoginServiceCollectionExtensions.cs), tested with [wrong tokens](tests/VacancyRadar.Tests/Api/LoginTests.cs) and with [a real Keycloak](tests/VacancyRadar.Tests/Login/ApiLoginTests.cs) |
 | N03 | Liquibase / Flyway | Flyway migrations | 1 | ✅ | [db/migrations](db/migrations), `flyway` service in [docker-compose.yml](docker-compose.yml) |
 | N04 | CI/CD | build, tests, images, server update | 0, 6 | 🟨 | [ci.yml](.github/workflows/ci.yml) builds, tests and builds Docker images on push and pull requests; publishing images and server update pending (stage 6) |
-| N05 | Portfolio of completed work | public repository with a README | 2, 6 | ✅ | [README.md](README.md): purpose, a picture of an email, highlights, diagram, how to run, build badge; the details are in [docs/running.md](docs/running.md) |
+| N05 | Portfolio of completed work | public repository with a README | 2, 6 | ✅ | [README.md](README.md): purpose, highlights, diagram, how to run, build badge; the details are in [docs/running.md](docs/running.md) |
 
 ## Not verified by the project
 

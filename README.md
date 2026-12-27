@@ -5,11 +5,7 @@
 VacancyRadar reads new vacancies from two job sites, [Djinni](https://djinni.co) and
 [DOU](https://jobs.dou.ua), scores them against your filter and sends you one email with those that suit you,
 and a Telegram message if you connect a bot.
-Every vacancy comes with the reasons for its score, so you can see why it was chosen:
-
-<img src="docs/images/email.png" width="500" alt="An email with three vacancies: the title, company, salary, points for every word, and notes about what to check">
-
-*An email made by the program; the vacancies are fictional.*
+Every vacancy comes with the reasons for its score, so you can see why it was chosen.
 
 It is a pet project with two goals: a tool that I use myself, and a demonstration of typical
 .NET Developer skills. [REQUIREMENTS.md](REQUIREMENTS.md) lists these skills and shows where each one is in the code.
